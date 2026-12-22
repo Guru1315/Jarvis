@@ -15,8 +15,11 @@ pytestmark = pytest.mark.live
 
 
 @pytest.fixture(scope="module")
-def live_client():
-    settings = Settings(max_reply_tokens=120)  # Long enough to prove the point, and quicker.
+def live_client(tmp_path_factory):
+    settings = Settings(
+        max_reply_tokens=120,  # Long enough to prove the point, and quicker.
+        database=tmp_path_factory.mktemp("live") / "jarvis.db",  # Never the real one.
+    )
     with TestClient(create_app(settings), base_url=BASE_URL) as client:
         health = client.get("/health/ollama").json()
         if health["status"] != "ok":
@@ -35,6 +38,14 @@ def test_remembers_across_turns(live_client):
     second = live_client.post("/api/chat", json=question).json()
     assert "asha" in second["reply"].lower()
     assert "mango" in second["reply"].lower()
+
+
+def test_saved_fact_is_used_in_another_conversation(live_client):
+    first = live_client.post("/api/chat", json={"message": "Remember that my cat is called Biscuit"})
+    assert first.json()["saved_memory"]["text"] == "my cat is called Biscuit"
+    second = live_client.post("/api/chat", json={"message": "What is my cat called?"}).json()
+    assert second["conversation_id"] != first.json()["conversation_id"]
+    assert "Biscuit" in second["reply"]
 
 
 def test_long_request_is_answered_directly(live_client):

@@ -78,6 +78,18 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: roun
 .new-chat svg { width: 1.125rem; height: 1.125rem; color: var(--ice); }
 .new-chat:hover { border-color: var(--ice); }
 
+.field {
+  width: 100%; padding: .5rem .75rem; border: 1px solid var(--line-strong); border-radius: .5rem;
+  background: var(--void); font-size: .9375rem;
+}
+.field::placeholder { color: var(--muted); opacity: 1; }
+.field:focus-visible { outline: 0; border-color: var(--ice); }
+.sidebar .field { margin-top: -.5rem; }
+
+.memory-open { display: flex; align-items: center; gap: .625rem; padding: .5rem .75rem; border-radius: .5rem; }
+.memory-open svg { width: 1.125rem; height: 1.125rem; color: var(--ice); }
+.memory-open:hover { background: var(--plate); }
+
 .history { flex: 1; min-height: 4rem; margin: -.5rem 0 0; padding: 0; list-style: none; overflow-y: auto; }
 .history li { position: relative; border-radius: .5rem; }
 .history li:hover, .history li:focus-within { background: var(--plate); }
@@ -163,6 +175,10 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: roun
 .text-button:hover { background: var(--plate); }
 .code .text-button { margin: 0; }
 
+.notes-line { margin: 0; padding: .75rem 0; border-block: 1px solid var(--line); font-size: .875rem; color: var(--muted); }
+.notes-line summary { cursor: pointer; }
+.notes-line .text { margin-top: .5rem; }
+
 .problem { padding: .875rem 1rem; border: 1px solid color-mix(in srgb, var(--red) 45%, var(--line)); border-radius: .5rem; background: color-mix(in srgb, var(--red) 7%, var(--void)); }
 .problem p { margin: 0 0 .25rem; }
 .problem .hint-text { color: var(--muted); font-size: .9375rem; }
@@ -230,6 +246,33 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: roun
 .readouts dt { color: var(--muted); }
 .readouts dd { margin: 0; text-align: right; font: .8125rem/1.6 var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .systems .switch { margin: .625rem 0 .375rem; }
+
+/* --- Memory --- */
+
+.memory {
+  width: min(32rem, calc(100vw - 2rem)); max-height: min(44rem, calc(100dvh - 2rem)); padding: 1.25rem 1.5rem 1rem;
+  border: 1px solid var(--line-strong); border-radius: .875rem; background: var(--hull); color: var(--text); overflow-y: auto;
+}
+.memory::backdrop { background: rgb(2 5 9 / .7); }
+.memory header { display: flex; align-items: center; justify-content: space-between; margin-right: -.5rem; }
+.memory h2 { margin: 0; font-size: 1.25rem; font-weight: 600; }
+.memory-label { display: block; margin: 1.25rem 0 .5rem; padding: 0; font-size: .9375rem; font-weight: 600; }
+.memory-status { min-height: 1.5rem; margin: .5rem 0 0; font-size: .875rem; color: var(--ice); }
+
+.choices { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.25rem 0 0; padding: 0; border: 0; }
+.choices label { position: relative; padding: .375rem .875rem; border: 1px solid var(--line-strong); border-radius: .5rem; font-size: .9375rem; cursor: pointer; }
+.choices input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: inherit; }
+.choices label:hover { border-color: var(--ice); }
+.choices label:has(:checked) { border-color: var(--ice); background: color-mix(in srgb, var(--ice) 16%, var(--hull)); }
+.choices label:has(:focus-visible) { outline: 2px solid var(--ice); outline-offset: 2px; }
+
+.facts { margin: 0 0 .75rem; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.facts li { display: flex; align-items: center; gap: .5rem; min-height: 2.5rem; border-bottom: 1px solid var(--line); font-size: .9375rem; }
+.facts span { flex: 1; padding: .375rem 0; overflow-wrap: anywhere; }
+.facts .empty { color: var(--muted); }
+.memory-form { display: flex; gap: .5rem; margin-bottom: .75rem; }
+.memory-form button { flex: none; padding: 0 1rem; border-radius: .5rem; background: var(--ice); color: #04121b; font-weight: 600; }
+.memory-form button:hover { background: #9be1ff; }
 
 /* --- Small screens: the side columns become slide-over panels --- */
 

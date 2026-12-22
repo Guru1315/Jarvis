@@ -18,6 +18,8 @@
     <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="icon-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
     <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="icon-memory" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></symbol>
     <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></symbol>
     <symbol id="icon-mic" viewBox="0 0 24 24"><rect x="9.5" y="4" width="5" height="10" rx="2.5"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V20M4 4l16 16"/></symbol>
   </svg>
@@ -39,8 +41,12 @@
       <svg aria-hidden="true"><use href="#icon-plus"/></svg>New conversation
     </button>
     <h2 class="label">History</h2>
+    <input class="field" id="search" type="search" placeholder="Search conversations" aria-label="Search conversations" autocomplete="off" hidden>
     <ul class="history" id="history"></ul>
-    <p class="note">History lasts until the server stops. Saving it for good comes in Phase 3.</p>
+    <button class="memory-open" id="memory-open" type="button" aria-haspopup="dialog">
+      <svg aria-hidden="true"><use href="#icon-memory"/></svg>Memory
+    </button>
+    <p class="note">Everything is saved on this computer only.</p>
   </nav>
 
   <main class="chat">
@@ -101,7 +107,7 @@
 
     <dl class="readouts">
       <div><dt>Model</dt><dd id="stat-model">–</dd></div>
-      <div><dt>In memory</dt><dd id="stat-loaded">–</dd></div>
+      <div><dt>Model loaded</dt><dd id="stat-loaded">–</dd></div>
       <div><dt>Ollama</dt><dd id="stat-ollama">–</dd></div>
       <div><dt>First word</dt><dd id="stat-first">–</dd></div>
       <div><dt>Last reply</dt><dd id="stat-reply">–</dd></div>
@@ -113,6 +119,35 @@
     </label>
     <p class="note" id="speak-note">Uses a voice built into this computer.</p>
   </aside>
+
+  <dialog class="memory" id="memory" closedby="any" aria-labelledby="memory-title">
+    <header>
+      <h2 id="memory-title">Memory</h2>
+      <button class="icon-button" id="memory-close" type="button" aria-label="Close">
+        <svg aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </header>
+    <p class="note">JARVIS uses this in every conversation. It is saved on this computer only.</p>
+
+    <label class="memory-label" for="memory-name">What should JARVIS call you?</label>
+    <input class="field" id="memory-name" type="text" maxlength="60" autocomplete="off">
+
+    <fieldset class="choices">
+      <legend class="memory-label">Reply length</legend>
+      <label><input type="radio" name="reply-length" value="short">Short</label>
+      <label><input type="radio" name="reply-length" value="normal" checked>Normal</label>
+      <label><input type="radio" name="reply-length" value="detailed">Detailed</label>
+    </fieldset>
+
+    <h3 class="memory-label">Things to remember</h3>
+    <ul class="facts" id="memory-facts"></ul>
+    <form class="memory-form" id="memory-form">
+      <input class="field" id="memory-fact" type="text" maxlength="300" placeholder="For example: I am vegetarian" aria-label="New fact to remember" autocomplete="off">
+      <button type="submit">Add</button>
+    </form>
+    <p class="note">You can also start any message with “Remember that”.</p>
+    <p class="memory-status" id="memory-status" role="status"></p>
+  </dialog>
 
   <noscript>JARVIS needs JavaScript to run.</noscript>
 </body>

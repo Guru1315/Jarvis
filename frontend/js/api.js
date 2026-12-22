@@ -34,8 +34,16 @@ async function request(path, options = {}) {
   );
 }
 
-export async function listConversations() {
-  return (await request("/api/conversations")).json();
+const withJson = (method, body) => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+/** The latest conversations, or those that contain every word of the search. */
+export async function listConversations(search = "") {
+  const query = search ? `?${new URLSearchParams({ search })}` : "";
+  return (await request(`/api/conversations${query}`)).json();
 }
 
 export async function getConversation(id) {
@@ -44,6 +52,26 @@ export async function getConversation(id) {
 
 export async function deleteConversation(id) {
   await request(`/api/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function listMemories() {
+  return (await request("/api/memories")).json();
+}
+
+export async function addMemory(text) {
+  return (await request("/api/memories", withJson("POST", { text }))).json();
+}
+
+export async function deleteMemory(id) {
+  await request(`/api/memories/${id}`, { method: "DELETE" });
+}
+
+export async function getPreferences() {
+  return (await request("/api/preferences")).json();
+}
+
+export async function savePreferences(preferences) {
+  return (await request("/api/preferences", withJson("PUT", preferences))).json();
 }
 
 /** The state of Ollama and the model. "Not ready" is a normal answer here, not an error. */
@@ -78,12 +106,7 @@ export async function* streamChat(body, signal) {
 async function openStream(body, signal) {
   for (let attempt = 1; ; attempt++) {
     try {
-      return await request("/api/chat/stream", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-        signal,
-      });
+      return await request("/api/chat/stream", { ...withJson("POST", body), signal });
     } catch (error) {
       // Just after Stop, the server needs a moment to wind down the old reply.
       if (error.code !== "conversation_busy" || attempt > BUSY_RETRIES) throw error;

@@ -2,12 +2,15 @@
 
 import { element, icon } from "./dom.js";
 
+const MOST_SHOWN = 200; // The server sends at most this many.
+
 export class HistoryList {
   #list;
   #onOpen;
   #onDelete;
   #conversations = [];
   #currentId = null;
+  #searching = false;
   #askingAbout = null; // The conversation whose "Delete?" question is open.
 
   constructor(list, { onOpen, onDelete }) {
@@ -16,9 +19,10 @@ export class HistoryList {
     this.#onDelete = onDelete;
   }
 
-  show(conversations, currentId) {
+  show(conversations, { currentId, searching }) {
     this.#conversations = conversations;
     this.#currentId = currentId;
+    this.#searching = searching;
     this.#draw();
   }
 
@@ -26,8 +30,16 @@ export class HistoryList {
     const rows = this.#conversations.map((item) =>
       item.id === this.#askingAbout ? this.#question(item) : this.#row(item),
     );
-    const empty = element("li", { className: "empty", textContent: "Your conversations will appear here." });
-    this.#list.replaceChildren(...(rows.length ? rows : [empty]));
+    const hint = this.#hint();
+    if (hint) rows.push(element("li", { className: "empty", textContent: hint }));
+    this.#list.replaceChildren(...rows);
+  }
+
+  #hint() {
+    const count = this.#conversations.length;
+    if (count === 0) return this.#searching ? "No conversation contains these words." : "Your conversations will appear here.";
+    if (count >= MOST_SHOWN) return `Only the latest ${MOST_SHOWN} are shown. Search to find others.`;
+    return null;
   }
 
   #row(item) {

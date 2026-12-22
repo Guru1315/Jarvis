@@ -7,9 +7,11 @@ flowchart LR
     You -->|message| Page["frontend/<br>the dashboard"]
     Page -->|request| API["api/<br>checks the request"]
     API --> Chat["services/chat_service.py<br>runs the conversation"]
-    Chat <-->|history| Store["database/<br>remembers turns"]
-    Chat --> Client["services/ollama_client.py<br>talks to Ollama"]
-    Client <--> Ollama["Ollama<br>runs qwen3:4b"]
+    Chat <-->|history, facts| Store["database/<br>one SQLite file"]
+    Chat --> Context["services/context.py<br>chooses what the model reads"]
+    Chat --> Writer["services/writer.py<br>asks the model for text"]
+    Notes["services/note_keeper.py<br>notes on long conversations"] --> Writer
+    Writer <--> Ollama["Ollama<br>runs qwen3:4b"]
 ```
 
 | Folder | Job |
@@ -17,13 +19,13 @@ flowchart LR
 | `frontend/` | The dashboard: one page, one stylesheet and small JavaScript modules |
 | `backend/api/` | Web addresses, and turning errors into responses. No chat logic |
 | `backend/services/` | The chat logic, the context window and the Ollama connection |
-| `backend/database/` | Where conversations are stored |
+| `backend/database/` | Saves conversations, facts and preferences in SQLite |
 | `backend/models/` | The shape of the data |
 | `backend/config/` | Settings and the instructions that give JARVIS its character |
 | `scripts/` | The terminal chat |
 | `tests/` | Automated tests with a pretend Ollama, plus a few with the real model |
 
-Each part only knows the one next to it. The dashboard uses the same endpoints as the terminal chat, and Phase 3 can replace the store with SQLite without touching the chat logic.
+Each part only knows the one next to it. The dashboard uses the same endpoints as the terminal chat, and only `backend/database/` contains SQL.
 
 Inside `frontend/js/`, each file has one job as well:
 
@@ -34,6 +36,7 @@ Inside `frontend/js/`, each file has one job as well:
 | `turns.js` | Draws one question or one reply |
 | `markdown.js` | Turns the model's text into headings, lists, tables and code |
 | `history.js` | The list of conversations |
+| `memory.js` | The Memory window |
 | `voice.js` | Reads replies aloud |
 | `dom.js` | Two small helpers for creating page elements |
 
@@ -46,6 +49,8 @@ Inside `frontend/js/`, each file has one job as well:
 **Streaming.** The model writes one token at a time. Showing each one as it arrives makes a ten-second reply feel responsive.
 
 **Server-Sent Events.** Streaming needs a connection that stays open while the server keeps adding to it. Each piece arrives as a named event such as `token` or `done`, and the page adds it to the reply.
+
+**Transactions.** A group of changes that the database saves together or not at all. A question and its answer are one transaction, so a crash can never leave half of them behind.
 
 **Async.** While one request waits for the model, the server can still answer others, such as health checks.
 
@@ -75,9 +80,17 @@ With `"think": true` it reasons for real, up to `JARVIS_THINK_TOKENS`. If it rea
 
 `ollama_client.py` asks Ollama what each model supports. A model whose reasoning can be switched off, or that has none, is simply asked in the normal way.
 
-### Trimming long conversations rarely, but by a lot
+### Notes instead of forgetting
 
-Ollama re-reads a prompt only from the first point where it changed. In a growing conversation that is just the newest messages. Dropping one old message every time would change the beginning on every request, and force a full re-read that can take a minute. JARVIS drops down to half the available space instead, so the next several replies stay fast. The full conversation is still stored.
+A long conversation does not fit in the context window. Phase 1 simply left out the oldest messages, so JARVIS forgot how the conversation began. Now `note_keeper.py` asks the model to write short notes, and sends those in place of the oldest messages.
+
+Three things make this work on a slow computer:
+
+- **It happens in the background.** Writing notes and reading the shortened conversation takes about a minute. JARVIS starts after a reply, when the history is three quarters full, so the space is ready before it is needed. A new message always goes first and stops the notes at once. JARVIS tries again after the next reply.
+- **It drops a lot, rarely.** Ollama re-reads a prompt only from the first point where it changed. Dropping one old message every time would change the beginning on every request and force a full re-read. JARVIS drops down to half the available space instead, so the next several replies stay fast.
+- **It asks at the end of the same conversation.** The model has just read those messages and still has them in its cache, so it can start writing within seconds.
+
+If the notes do not get finished in time, the oldest messages are left out without notes, as in Phase 1. Notes are written by a small model and can contain mistakes. That is why the dashboard shows them, and why the full messages are always kept.
 
 ### Checking for problems before the reply starts
 
@@ -91,13 +104,25 @@ A question and its answer are always saved together, so the history never holds 
 | --- | --- |
 | You stopped it part-way | The question and the text so far, marked `stopped`. You read it, so the next question may be about it |
 | You stopped it before the answer began | Nothing. The page marks the message and offers to ask again |
+| You stopped the server part-way | The same as if you had pressed Stop |
 | Ollama failed | Nothing. The page offers to try again |
 
 Stopping, or closing the page, also stops the model, so it does not keep using the CPU.
 
-### Conversations in memory for now
+### SQLite, used directly
 
-Phase 3 is about memory and brings SQLite. Until then a small class does the job, and SQLite can replace it behind the same methods.
+One person uses JARVIS on one computer, so a database server would only add work. SQLite is a single file and comes with Python. The queries are few and short, so they are written in plain SQL instead of adding a library to generate them.
+
+- **Safe against crashes.** SQLite finishes or undoes every transaction, even after a power cut. Its default journal is used. The alternative, WAL, saves in 1 ms instead of 8 ms, but keeps recent data in a second file that is easily forgotten in a backup.
+- **Saved without waiting its turn.** Saving takes a few milliseconds, so it runs directly on the server's event loop. It also has to work at the moment you press Stop, when a request is being cancelled and can no longer wait for anything.
+- **Deleted means deleted.** Normally a database only marks deleted text as free space, and it stays readable in the file. JARVIS turns on `secure_delete`, which overwrites it with zeros.
+- **Able to change.** `database.py` has a numbered list of scripts, and the file remembers which it has seen. An update to JARVIS can add a table without losing anything. A file from a newer version is refused instead of being damaged.
+
+### You decide what is remembered
+
+JARVIS saves a fact only when you ask. The model could be told to pick out facts by itself, but on this computer that would cost many seconds for every message, and a small model would save wrong things. "Remember that ..." is therefore recognised by a fixed rule in `services/memory.py`: it is instant, it always works the same way, and the reply shows what was saved with an **Undo** button. Only the first sentence is saved, because the next one is often a request. In "Remember that I like tea. Suggest a snack.", the second sentence would otherwise become an instruction in every conversation.
+
+Facts are part of the instructions in every conversation, so they use up some of the context window. They may take at most a quarter of it.
 
 ### Instructions that say what JARVIS can do
 

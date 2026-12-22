@@ -55,7 +55,7 @@ def test_page_loads_nothing_from_the_internet():
 
 def test_every_element_the_scripts_look_up_exists():
     html = (FRONTEND / "index.html").read_text(encoding="utf-8")
-    script = (FRONTEND / "js" / "app.js").read_text(encoding="utf-8")
-    wanted = set(re.findall(r"\$\(\"([\w-]+)\"\)", script))
-    assert len(wanted) > 10
+    scripts = "".join(file.read_text(encoding="utf-8") for file in FRONTEND.glob("js/*.js"))
+    wanted = set(re.findall(r"\$\(\"([\w-]+)\"\)", scripts))
+    assert len(wanted) > 20
     assert wanted <= set(re.findall(r'id="([\w-]+)"', html))

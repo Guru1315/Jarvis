@@ -2,7 +2,7 @@
 
 A personal AI assistant that runs entirely on your own computer. Your conversations are never sent to a cloud service.
 
-**Status:** Phases 1 and 2 of 7 are complete. You can chat with JARVIS on a dashboard in your browser, watch it write, stop it, return to earlier conversations and have replies read aloud. Next comes memory that survives a restart.
+**Status:** Phases 1 to 3 of 7 are complete. You can chat with JARVIS on a dashboard in your browser. It saves your conversations, remembers the facts you ask it to, and can read its replies aloud. Next comes speaking to it.
 
 ![The JARVIS dashboard: history on the left, a conversation in the middle, and the status panel on the right](docs/dashboard.png)
 
@@ -11,6 +11,7 @@ A personal AI assistant that runs entirely on your own computer. Your conversati
 | [FastAPI](https://fastapi.tiangolo.com/) | The web server that receives messages and sends back replies |
 | [Ollama](https://docs.ollama.com/) | Runs the AI model on your computer |
 | [Qwen3 4B](https://ollama.com/library/qwen3) | The first model: small enough for a laptop without a graphics card |
+| [SQLite](https://www.sqlite.org/) | Saves everything in one file on your computer. It comes with Python |
 | HTML, CSS and JavaScript | The dashboard. No framework and no build step |
 
 ## Set up
@@ -61,12 +62,21 @@ Then open <http://127.0.0.1:8000> in your browser. To stop the server, press Ctr
 | **Stop** (the square button) | Ends the reply. What was already written is kept |
 | **Reason first** | JARVIS works the problem out before it answers. Better for hard questions, but about a minute slower |
 | **Continue** | Appears when a reply reached the length limit |
-| **History** | Opens an earlier conversation. The bin button deletes one, after asking you |
+| **History** | Opens an earlier conversation, or searches in all of them. The bin button deletes one, after asking you |
+| **Memory** | What JARVIS should call you, how long its replies should be, and facts to remember |
 | **Read replies aloud** | Speaks each reply with a voice that is installed on your computer |
 
 The ring on the right shows what JARVIS is doing: blue when it is ready or writing, amber while it reasons, red when something is not running. On a small screen, both side panels open from the top bar.
 
 The microphone button is switched off for now. By default, speech recognition in a browser may send your voice to a cloud service. Speaking to JARVIS comes in Phase 4, once it can be done on your own computer.
+
+### What JARVIS remembers
+
+- **Conversations** are saved after every reply. You can continue one weeks later.
+- **Facts** are used in every conversation. Start a message with "Remember that", for example "Remember that I am vegetarian", or add facts under **Memory**. JARVIS saves the first sentence and shows you what it saved, with an **Undo** button. JARVIS never saves a fact by itself. Everything else you say stays in its own conversation.
+- **Long conversations:** the model can only read a limited amount at once. When a conversation gets too long, JARVIS writes short notes on it and reads those instead of the oldest messages. This happens in the background after a reply and keeps the processor busy for about a minute. A line in the conversation shows where the notes take over, and you can open it to read them. The messages themselves are always kept.
+
+Everything is in one file, `data/jarvis.db`. To make a backup, stop JARVIS and copy that file. To erase everything, stop JARVIS and delete it. Git ignores the `data` folder, so it is never uploaded.
 
 ### Other ways in
 
@@ -88,9 +98,13 @@ You can also try every endpoint in your browser at <http://127.0.0.1:8000/docs>.
 | `GET /health/ollama` | Is Ollama running, and is the model installed? Returns 200 if ready and 503 if not |
 | `POST /api/chat` | Send a message and get the whole reply at once |
 | `POST /api/chat/stream` | Send a message and get the reply word by word |
-| `GET /api/conversations` | List your conversations, the latest first |
+| `GET /api/conversations` | List your conversations, the latest first. Add `?search=words` to search |
 | `GET /api/conversations/{id}` | Read a conversation |
 | `DELETE /api/conversations/{id}` | Delete a conversation |
+| `GET /api/memories` | List the facts JARVIS remembers |
+| `POST /api/memories` | Add a fact: `{"text": "I am vegetarian"}` |
+| `DELETE /api/memories/{id}` | Forget a fact |
+| `GET /api/preferences`, `PUT /api/preferences` | Read or change your name and the reply length |
 
 A chat request looks like this. Only `message` is required:
 
@@ -104,7 +118,7 @@ A chat request looks like this. Only `message` is required:
 
 Leave out `conversation_id` to start a new conversation. Every reply includes the id to send next time.
 
-The streaming endpoint sends [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events): `start`, then `thinking` (only with `"think": true`), many `token` events, and `done`. If something breaks part-way, the last event is `error`. If you close the connection part-way, the model stops and the unfinished reply is saved with `"stopped": true`.
+The streaming endpoint sends [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events): `start`, then `memory` (only if a fact was saved), `thinking` (only with `"think": true`), many `token` events, and `done`. If something breaks part-way, the last event is `error`. If you close the connection part-way, the model stops and the unfinished reply is saved with `"stopped": true`.
 
 ## How fast is it?
 
@@ -113,7 +127,8 @@ JARVIS works without a graphics card, so replies take seconds rather than being 
 - Short replies start in about 2 to 4 seconds.
 - The model writes about 6 tokens a second, roughly 4 words.
 - The first message after a break takes several seconds longer, while the model loads.
-- In a very long conversation, an occasional reply starts late because the model has to re-read the history.
+- When you return to a long conversation, the first reply starts late, because the model has to read it again. For a very long one that takes up to a minute.
+- On battery power, laptops slow down and JARVIS does too.
 
 Turn on **Reason first** for hard questions. That added about a minute in testing.
 
@@ -131,9 +146,12 @@ The dashboard shows what went wrong, what to do about it and a **Try again** but
 | `model_not_installed` | The model is missing | `ollama pull qwen3:4b` |
 | `ollama_timeout` | No answer in time | Close heavy programs, or raise `JARVIS_TIMEOUT_SECONDS` |
 | `ollama_failed` | Ollama stopped part-way | Try again, and check that Ollama is still running |
-| `conversation_not_found` | Unknown conversation | JARVIS was restarted. Start a new conversation |
+| `conversation_not_found` | Unknown conversation | It was deleted. Start a new conversation |
 | `conversation_busy` | It is still answering you | Wait for the reply to finish |
 | `message_too_long` | The message does not fit | Shorten it or send it in parts |
+| `memory_full` | There is no room for another fact | Remove one under **Memory** |
+| `memory_too_long` | A fact has more than 300 characters | Shorten it, or split it into separate facts |
+| `storage_failed` | The database cannot be used | Check for a full disk, or another program that has `data/jarvis.db` open |
 | `invalid_input` | The request is malformed | See <http://127.0.0.1:8000/docs> |
 
 If port 8000 is already taken, set `JARVIS_PORT` in `.env`. For the terminal chat, set `JARVIS_SERVER` to the new address.
@@ -144,7 +162,7 @@ If port 8000 is already taken, set `JARVIS_PORT` in `.env`. For the terminal cha
 .venv\Scripts\python -m pytest
 ```
 
-This takes a few seconds and does not need Ollama. To test the real model:
+This takes about ten seconds and does not need Ollama. The tests use their own temporary database, never yours. To test the real model:
 
 ```powershell
 .venv\Scripts\python -m pytest -m live
@@ -158,7 +176,7 @@ node --test "tests/frontend/*.test.mjs"
 
 ## Limits for now
 
-- Conversations are kept in memory, so **they are gone when the server stops**. Phase 3 saves them to disk.
+- The database is not encrypted. Anyone who can open files in your Windows account can read it.
 - There is no login. JARVIS only listens on your own computer, and should stay that way until Phase 7.
 - A 4B model makes mistakes. Check anything important.
 - It cannot browse the web, open files or perform actions yet.
@@ -168,7 +186,7 @@ node --test "tests/frontend/*.test.mjs"
 
 1. **Chat backend** (done)
 2. **Web interface** (done): dark, responsive dashboard with chat and history
-3. Memory: conversations and preferences saved in SQLite
+3. **Memory** (done): conversations, facts and preferences saved in SQLite
 4. Voice: speak to JARVIS, with speech recognition on your own computer
 5. Documents: ask questions about your PDFs
 6. Automation: Activepieces workflows and agents, with your approval before any outside action

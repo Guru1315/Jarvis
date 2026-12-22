@@ -33,6 +33,8 @@ def ask(
                 data = json.loads(line.removeprefix("data: "))
                 if event == "start":
                     conversation_id = data["conversation_id"]
+                elif event == "memory":
+                    print(f"{GREY}(saved to memory: {data['text']}){RESET}")
                 elif event == "thinking":
                     print(f"{GREY}{data['text']}{RESET}", end="", flush=True)
                 elif event == "token":

@@ -1,6 +1,8 @@
 """List, read back or delete conversations."""
 
-from fastapi import APIRouter, status
+from typing import Annotated
+
+from fastapi import APIRouter, Query, status
 
 from backend.api.dependencies import StoreDep
 from backend.models.schemas import ConversationOut, ConversationSummary, ErrorResponse
@@ -13,11 +15,17 @@ router = APIRouter(
 
 
 @router.get("")
-async def list_conversations(store: StoreDep) -> list[ConversationSummary]:
-    """All conversations, the most recently used first."""
+async def list_conversations(
+    store: StoreDep,
+    search: Annotated[
+        str, Query(max_length=200, description="Only conversations that contain all these words.")
+    ] = "",
+    limit: Annotated[int, Query(ge=1, le=1000)] = 200,
+) -> list[ConversationSummary]:
+    """Your conversations, the most recently used first."""
     return [
         ConversationSummary.model_validate(item, from_attributes=True)
-        for item in store.list_recent()
+        for item in store.list_recent(search, limit)
     ]
 
 

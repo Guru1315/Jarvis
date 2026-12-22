@@ -5,22 +5,47 @@ the earlier messages again each time. Its context window is limited, so once a
 conversation gets long, the oldest messages have to be left out.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from datetime import date
 
-from backend.models.conversation import Message
+from backend.config.prompts import system_prompt
+from backend.config.settings import Settings
+from backend.models.conversation import Conversation, Message
+from backend.services.memory import MemoryService
+from backend.services.tokens import estimate_tokens
 
-# Each message is wrapped in a few extra tokens that mark who is speaking.
-TOKENS_PER_MESSAGE = 5
 MESSAGES_PER_TURN = 2
 
 
-def estimate_tokens(text: str) -> int:
-    """Estimate on the high side: about one token for every three bytes.
+class ContextBuilder:
+    """Puts together what the model reads: instructions, memory, history and the question."""
 
-    English averages about four letters per token. Scripts such as Tamil or Hindi use
-    three bytes per letter and far more tokens, so counting bytes covers both.
-    """
-    return len(text.encode("utf-8")) // 3 + 1 + TOKENS_PER_MESSAGE
+    def __init__(
+        self, settings: Settings, memory: MemoryService, today: Callable[[], date] = date.today
+    ) -> None:
+        self._settings = settings
+        self._memory = memory
+        self._today = today
+
+    def room_for_history(self, notes: str, question: str, think: bool) -> int:
+        """Tokens left for earlier messages. Less than zero if the question does not fit."""
+        used = estimate_tokens(self._instructions(notes)) + estimate_tokens(question)
+        return self._settings.prompt_tokens(think) - used
+
+    def build(self, conversation: Conversation, question: str) -> list[dict[str, str]]:
+        return [
+            {"role": "system", "content": self._instructions(conversation.notes)},
+            *(
+                {"role": message.role, "content": message.content}
+                for message in conversation.messages[conversation.context_start :]
+            ),
+            {"role": "user", "content": question},
+        ]
+
+    def _instructions(self, notes: str) -> str:
+        return system_prompt(
+            self._today(), self._memory.preferences, self._memory.facts_for_model(), notes
+        )
 
 
 def first_visible_message(messages: Sequence[Message], start: int, budget: int) -> int:

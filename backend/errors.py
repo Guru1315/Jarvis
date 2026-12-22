@@ -34,6 +34,26 @@ class OllamaFailed(JarvisError):
     code = "ollama_failed"
 
 
+class StorageFailed(JarvisError):
+    status_code = 500
+    code = "storage_failed"
+
+
+class MemoryNotFound(JarvisError):
+    status_code = 404
+    code = "memory_not_found"
+
+
+class MemoryFull(JarvisError):
+    status_code = 409
+    code = "memory_full"
+
+
+class MemoryTooLong(JarvisError):
+    status_code = 422
+    code = "memory_too_long"
+
+
 class ConversationNotFound(JarvisError):
     status_code = 404
     code = "conversation_not_found"

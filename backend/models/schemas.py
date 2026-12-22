@@ -5,6 +5,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from backend.models.memory import Memory
+
 
 class ChatRequest(BaseModel):
     message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] = Field(
@@ -36,6 +38,9 @@ class ChatResponse(BaseModel):
     reply: str
     thinking: str = Field(description="The model's reasoning. Empty unless think was true.")
     truncated: bool = Field(description="True if the reply stopped at the length limit.")
+    saved_memory: Memory | None = Field(
+        description='The fact that was saved, if the message was "Remember that ...".'
+    )
     stats: ReplyStats
 
 
@@ -55,6 +60,10 @@ class ConversationSummary(BaseModel):
 class ConversationOut(ConversationSummary):
     created_at: datetime
     messages: list[MessageOut]
+    notes: str = Field(description="JARVIS's own notes on the oldest messages. Often empty.")
+    context_start: int = Field(
+        description="The number of old messages the model no longer sees in full."
+    )
 
 
 class AppHealth(BaseModel):

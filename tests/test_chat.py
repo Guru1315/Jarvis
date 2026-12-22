@@ -1,10 +1,10 @@
-import asyncio
 from contextlib import aclosing
 
 import httpx2
 import pytest
 
 from backend.config.prompts import QUICK_REPLY_THOUGHT
+from backend.errors import ConversationBusy
 from backend.models.schemas import ChatRequest
 from tests.conftest import answer, read_events
 
@@ -209,10 +209,17 @@ def test_unknown_conversation(client):
 
 def test_second_message_while_still_answering(client):
     conversation_id = say(client, "Hi").json()["conversation_id"]
-    client.app.state.store.get(conversation_id).busy = True
-    response = say(client, "Are you there?", conversation_id=conversation_id)
-    assert response.status_code == 409
-    assert response.json()["error"]["code"] == "conversation_busy"
+    service = client.app.state.chat_service
+
+    async def send_two():
+        turn = await service.prepare(ChatRequest(message="1", conversation_id=conversation_id))
+        async with aclosing(service.reply(turn)) as parts:
+            await anext(parts)  # The first reply is now being written.
+            with pytest.raises(ConversationBusy):
+                await service.prepare(ChatRequest(message="2", conversation_id=conversation_id))
+
+    client.portal.call(send_two)
+    assert say(client, "Are you there?", conversation_id=conversation_id).status_code == 200
 
 
 def test_unknown_page_uses_the_same_error_shape(client):
@@ -319,27 +326,25 @@ def leave_at_first(client, kind, **request):
         turn = await service.prepare(ChatRequest(message="Hi", **request))
         async with aclosing(service.reply(turn)) as parts:
             async for part in parts:
-                assert turn.conversation.busy
                 if part.kind == kind:
                     break
-        return turn.conversation
+        return turn.conversation_id
 
-    return asyncio.run(start_and_leave())
+    return client.portal.call(start_and_leave)
 
 
 def test_stopping_mid_reply_keeps_what_was_written(client, ollama):
-    conversation = leave_at_first(client, "token")
-    assert conversation.busy is False
-    messages = client.get(f"/api/conversations/{conversation.id}").json()["messages"]
+    conversation_id = leave_at_first(client, "token")
+    messages = client.get(f"/api/conversations/{conversation_id}").json()["messages"]
     assert [(m["content"], m["stopped"]) for m in messages] == [("Hi", False), ("Hello", True)]
 
     # The next message can refer to the part that was written.
-    say(client, "Shorter please", conversation_id=conversation.id)
+    say(client, "Shorter please", conversation_id=conversation_id)
     assert sent(ollama) == [("user", "Hi"), ("assistant", "Hello"), ("user", "Shorter please")]
 
 
 def test_stopping_before_the_answer_keeps_nothing(client, ollama):
     ollama.replies = [answer("Hello", thinking=("Let me think",))]
-    conversation = leave_at_first(client, "thinking", think=True)
-    assert conversation.busy is False
-    assert conversation.messages == []
+    conversation_id = leave_at_first(client, "thinking", think=True)
+    assert client.get(f"/api/conversations/{conversation_id}").json()["messages"] == []
+    assert say(client, "Hi", conversation_id=conversation_id).status_code == 200

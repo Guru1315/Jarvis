@@ -37,7 +37,8 @@ async def chat(request: ChatRequest, service: ChatServiceDep) -> ChatResponse:
 async def chat_stream(request: ChatRequest, service: ChatServiceDep) -> StreamingResponse:
     """Send a message and receive the reply as it is written (Server-Sent Events).
 
-    Events arrive in this order: `start`, any `thinking`, `token` many times, `done`.
+    Events arrive in this order: `start`, `memory` if a fact was saved, any `thinking`,
+    `token` many times, `done`.
     If something fails part-way, the last event is `error` instead of `done`.
     """
     turn = await service.prepare(request)
@@ -49,12 +50,14 @@ async def chat_stream(request: ChatRequest, service: ChatServiceDep) -> Streamin
 
 
 async def _events(service: ChatService, turn: Turn) -> AsyncIterator[bytes]:
-    yield _event("start", {"conversation_id": turn.conversation.id})
+    yield _event("start", {"conversation_id": turn.conversation_id})
     try:
         async with aclosing(service.reply(turn)) as parts:
             async for part in parts:
                 if part.response:
-                    yield _event("done", part.response.model_dump())
+                    yield _event("done", part.response.model_dump(mode="json"))
+                elif part.memory:
+                    yield _event("memory", part.memory.model_dump(mode="json"))
                 else:
                     yield _event(part.kind, {"text": part.text})
     except JarvisError as error:

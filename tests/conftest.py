@@ -2,11 +2,13 @@
 
 import json
 from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
+from backend.config.prompts import NOTES_REQUEST
 from backend.config.settings import Settings
 from backend.main import create_app
 
@@ -30,6 +32,9 @@ class FakeOllama:
         self.model_details: dict = {"thinking": {"values": [True], "default": True}}
         self.replies: list[list] = []
         self.chat_requests: list[dict] = []
+        # JARVIS's requests to itself for notes are kept apart from the real messages.
+        self.notes_reply = answer("- The user likes tea")
+        self.notes_requests: list[dict] = []
         self.connect_error: Exception | None = None
 
     async def handle(self, request: httpx2.Request) -> httpx2.Response:
@@ -48,6 +53,9 @@ class FakeOllama:
         if path == "/api/show":
             return httpx2.Response(200, json=self.model_details)
         assert path == "/api/chat"
+        if any(message["content"] == NOTES_REQUEST for message in body["messages"]):
+            self.notes_requests.append(body)
+            return httpx2.Response(200, content=self._stream(self.notes_reply))
         self.chat_requests.append(body)
         lines = self.replies.pop(0) if self.replies else answer("Hello", " there!")
         return httpx2.Response(200, content=self._stream(lines))
@@ -61,8 +69,9 @@ class FakeOllama:
 
 
 @pytest.fixture
-def settings() -> Settings:
-    return Settings(_env_file=None)  # Never let a personal .env change the test results.
+def settings(tmp_path: Path) -> Settings:
+    # Never let a personal .env change the test results, or a test touch real conversations.
+    return Settings(_env_file=None, database=tmp_path / "jarvis.db")
 
 
 @pytest.fixture

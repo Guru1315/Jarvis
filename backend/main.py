@@ -11,13 +11,19 @@ from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend import __version__
-from backend.api import chat, conversations, health
+from backend.api import chat, conversations, health, memory
 from backend.api.error_handlers import add_error_handlers
 from backend.api.security_headers import SecurityHeadersMiddleware
 from backend.config.settings import PROJECT_ROOT, Settings
-from backend.database.conversation_store import InMemoryConversationStore
+from backend.database.conversation_store import ConversationStore
+from backend.database.database import Database
+from backend.database.memory_store import MemoryStore
 from backend.services.chat_service import ChatService
+from backend.services.context import ContextBuilder
+from backend.services.memory import MemoryService
+from backend.services.note_keeper import NoteKeeper
 from backend.services.ollama_client import OllamaClient
+from backend.services.writer import Writer
 
 # Windows looks file types up in the registry, where other programs can change them.
 # Browsers refuse to run scripts that arrive with the wrong type.
@@ -36,16 +42,29 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        database = Database(settings.database)
         # One shared client keeps its connection to Ollama open between requests.
         ollama = OllamaClient(settings.ollama_url, settings.timeout_seconds, ollama_transport)
-        store = InMemoryConversationStore(settings.max_conversations)
+        store = ConversationStore(database)
+        memories = MemoryService(settings, MemoryStore(database))
+        context = ContextBuilder(settings, memories)
+        writer = Writer(settings, ollama)
+        notes = NoteKeeper(settings, store, context, writer)
         app.state.settings = settings
         app.state.ollama = ollama
+        app.state.database = database
         app.state.store = store
-        app.state.chat_service = ChatService(settings, ollama, store)
+        app.state.memory = memories
+        app.state.notes = notes
+        app.state.chat_service = ChatService(settings, store, memories, context, writer, notes)
         app.state.started_at = time.monotonic()
-        yield
-        await ollama.close()
+        try:
+            yield
+        finally:
+            await app.state.chat_service.finish()
+            await notes.stop()
+            await ollama.close()
+            database.close()
 
     app = FastAPI(
         title="JARVIS",
@@ -59,5 +78,6 @@ def create_app(
     app.include_router(health.router)
     app.include_router(chat.router)
     app.include_router(conversations.router)
+    app.include_router(memory.router)
     app.frontend("/", directory=PROJECT_ROOT / "frontend", fallback=None)
     return app

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ApiError, readEvents, streamChat } from "../../frontend/js/api.js";
+import { ApiError, listConversations, readEvents, streamChat } from "../../frontend/js/api.js";
 
 async function collect(events) {
   const found = [];
@@ -76,4 +76,16 @@ test("a busy conversation is tried again", async (t) => {
   const calls = pretendServer(t, busy, busy, [200, START + DONE]);
   assert.equal((await collect(streamChat({}))).length, 2);
   assert.equal(calls.length, 3);
+});
+
+test("a search may contain any character", async (t) => {
+  const paths = [];
+  t.mock.method(globalThis, "fetch", async (path) => {
+    paths.push(path);
+    return new Response("[]");
+  });
+  await listConversations();
+  await listConversations("50% off & tea");
+  assert.equal(paths[0], "/api/conversations");
+  assert.equal(new URL(paths[1], "http://jarvis").searchParams.get("search"), "50% off & tea");
 });

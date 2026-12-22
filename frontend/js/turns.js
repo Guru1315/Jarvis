@@ -7,6 +7,15 @@ export function userTurn(text) {
   return element("article", { className: "turn user", ariaLabel: "You" }, element("p", { textContent: text }));
 }
 
+/** Marks the point before which the model no longer sees the messages themselves. */
+export function notesLine(notes) {
+  if (!notes) {
+    return element("p", { className: "notes-line", textContent: "This conversation got long, so JARVIS no longer reads the messages above." });
+  }
+  const summary = element("summary", { textContent: "This conversation got long, so JARVIS reads its notes instead of the messages above" });
+  return element("details", { className: "notes-line" }, summary, element("div", { className: "text" }, ...renderMarkdown(notes)));
+}
+
 export class ReplyTurn {
   answer = "";
   #reasoning = "";
@@ -81,7 +90,9 @@ export class ReplyTurn {
   }
 
   addNote(text) {
-    this.#showFooter().append(element("span", { textContent: text }));
+    const note = element("span", { textContent: text });
+    this.#showFooter().append(note);
+    return note;
   }
 
   addButton(text, onClick) {

@@ -2,17 +2,19 @@
 
 import * as api from "./api.js";
 import { HistoryList } from "./history.js";
-import { ReplyTurn, userTurn } from "./turns.js";
+import { MemoryPanel } from "./memory.js";
+import { ReplyTurn, notesLine, userTurn } from "./turns.js";
 import { Speaker } from "./voice.js";
 
 const STATUS_EVERY_MS = 20_000;
+const SEARCH_AFTER_MS = 200;
 const CONTINUE = "Please continue from where you stopped.";
 
 const $ = (id) => document.getElementById(id);
 const page = {
   log: $("log"), scroll: $("log-scroll"), welcome: $("welcome"), alert: $("alert"),
   composer: $("composer"), message: $("message"), send: $("send"), sendIcon: $("send-icon"),
-  think: $("think"), speak: $("speak"), core: document.querySelector(".core"),
+  think: $("think"), speak: $("speak"), search: $("search"), core: document.querySelector(".core"),
 };
 
 let conversationId = null;
@@ -88,8 +90,12 @@ function showVoiceControls() {
 const history = new HistoryList($("history"), { onOpen: openConversation, onDelete: removeConversation });
 
 async function refreshHistory() {
+  const search = page.search.value.trim();
   try {
-    history.show(await api.listConversations(), conversationId);
+    const conversations = await api.listConversations(search);
+    if (search !== page.search.value.trim()) return; // You typed on. A newer answer follows.
+    history.show(conversations, { currentId: conversationId, searching: Boolean(search) });
+    page.search.hidden = !search && conversations.length === 0;
   } catch {
     // The status check already tells the user that the server is unreachable.
   }
@@ -129,7 +135,8 @@ async function openConversation(id) {
     if (writing) return; // A message was sent while this was loading.
     clearLog();
     setConversation(id);
-    for (const message of conversation.messages) {
+    for (const [index, message] of conversation.messages.entries()) {
+      if (index > 0 && index === conversation.context_start) addTurn(notesLine(conversation.notes));
       if (message.role === "user") {
         addTurn(userTurn(message.content));
       } else {
@@ -181,6 +188,7 @@ async function send(text) {
   const controller = (writing = new AbortController());
   const question = userTurn(text);
   const reply = new ReplyTurn();
+  let savedMemory = null;
   addTurn(question);
   addTurn(reply.node);
   page.scroll.scrollTop = page.scroll.scrollHeight;
@@ -204,6 +212,10 @@ async function send(text) {
         setConversation(data.conversation_id);
         continue;
       }
+      if (name === "memory") {
+        savedMemory = data;
+        continue;
+      }
       if (status && !status.model_loaded) {
         status.model_loaded = true; // It is answering, so it must be in memory by now.
         showModelLoaded();
@@ -225,6 +237,7 @@ async function send(text) {
     keepingScroll(() => showInterrupted(error, { controller, question, reply, retry }));
   } finally {
     writing = null;
+    if (savedMemory) keepingScroll(() => showSavedMemory(reply, savedMemory));
     showSendButton();
     showRestingState();
     checkStatus();
@@ -264,7 +277,7 @@ function showInterrupted(error, { controller, question, reply, retry }) {
   if (error.code === "conversation_not_found") {
     setConversation(null);
     reply.fail({
-      message: "JARVIS was restarted and no longer remembers this conversation.",
+      message: "This conversation has been deleted.",
       hint: "Try again to continue as a new conversation.",
     }, retry);
   } else {
@@ -272,6 +285,19 @@ function showInterrupted(error, { controller, question, reply, retry }) {
     const problem = error instanceof api.ApiError ? error : { message: "Something went wrong on this page." };
     reply.fail(problem, retry);
   }
+}
+
+function showSavedMemory(reply, memory) {
+  const note = reply.addNote(`Saved to memory: ${memory.text}`);
+  const undo = reply.addButton("Undo", async () => {
+    try {
+      await api.deleteMemory(memory.id);
+      note.textContent = "Removed from memory.";
+      undo.remove();
+    } catch (error) {
+      note.textContent = error.code === "memory_not_found" ? "Already removed." : error.message;
+    }
+  });
 }
 
 function copyButton(reply) {
@@ -324,6 +350,18 @@ $("suggestions").addEventListener("click", (event) => {
 });
 $("new-chat").addEventListener("click", startNewConversation);
 
+let searchSoon;
+page.search.addEventListener("input", () => {
+  clearTimeout(searchSoon);
+  searchSoon = setTimeout(refreshHistory, SEARCH_AFTER_MS);
+});
+
+const memory = new MemoryPanel(({ name }) => showGreeting(name));
+$("memory-open").addEventListener("click", () => {
+  closePanels();
+  memory.open();
+});
+
 page.log.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-copy]");
   if (!button) return;
@@ -348,9 +386,14 @@ window.addEventListener("pagehide", () => speaker.stop());
 
 // --- Start --------------------------------------------------------------------------------
 
-const hour = new Date().getHours();
-$("greeting").textContent = `Good ${hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening"}. What do you need?`;
+function showGreeting(name = "") {
+  const hour = new Date().getHours();
+  const time = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+  $("greeting").textContent = `Good ${time}${name ? `, ${name}` : ""}. What do you need?`;
+}
 
+showGreeting();
+memory.loadPreferences().catch(() => {}); // The status check reports a server that is off.
 showVoiceControls();
 showSendButton();
 page.message.focus();
