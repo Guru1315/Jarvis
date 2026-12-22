@@ -1,0 +1,134 @@
+// All contact with the JARVIS server goes through this file.
+
+const BUSY_RETRIES = 12;
+const BUSY_WAIT_MS = 250;
+const STATUS_TIMEOUT_MS = 25_000;
+
+export class ApiError extends Error {
+  constructor({ code, message, hint = null }) {
+    super(message);
+    this.code = code;
+    this.hint = hint;
+  }
+}
+
+const serverOffline = () =>
+  new ApiError({
+    code: "server_offline",
+    message: "The JARVIS server is not answering.",
+    hint: "Start it with: .venv\\Scripts\\python -m backend",
+  });
+
+async function request(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(path, options);
+  } catch (error) {
+    if (options.signal?.aborted && error.name === "AbortError") throw error;
+    throw serverOffline();
+  }
+  if (response.ok) return response;
+  const body = await response.json().catch(() => null);
+  throw new ApiError(
+    body?.error ?? { code: `http_${response.status}`, message: "JARVIS sent an unexpected answer." },
+  );
+}
+
+export async function listConversations() {
+  return (await request("/api/conversations")).json();
+}
+
+export async function getConversation(id) {
+  return (await request(`/api/conversations/${encodeURIComponent(id)}`)).json();
+}
+
+export async function deleteConversation(id) {
+  await request(`/api/conversations/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+/** The state of Ollama and the model. "Not ready" is a normal answer here, not an error. */
+export async function getStatus() {
+  try {
+    const response = await fetch("/health/ollama", { signal: AbortSignal.timeout(STATUS_TIMEOUT_MS) });
+    return await response.json();
+  } catch {
+    const { message, hint } = serverOffline();
+    return { status: "server_offline", message, hint };
+  }
+}
+
+/** Send a message and yield {name, data} for each piece of the reply as it arrives. */
+export async function* streamChat(body, signal) {
+  const response = await openStream(body, signal);
+  let finished = false;
+  for await (const event of readEvents(readText(response.body))) {
+    if (event.name === "error") throw new ApiError(event.data);
+    finished ||= event.name === "done";
+    yield event;
+  }
+  if (!finished) {
+    throw new ApiError({
+      code: "connection_lost",
+      message: "The connection to JARVIS broke during the reply.",
+      hint: "Check that the server is still running, then try again.",
+    });
+  }
+}
+
+async function openStream(body, signal) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await request("/api/chat/stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal,
+      });
+    } catch (error) {
+      // Just after Stop, the server needs a moment to wind down the old reply.
+      if (error.code !== "conversation_busy" || attempt > BUSY_RETRIES) throw error;
+      await new Promise((resolve) => setTimeout(resolve, BUSY_WAIT_MS));
+      signal?.throwIfAborted();
+    }
+  }
+}
+
+async function* readText(stream) {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder(); // Handles letters that are split across two chunks.
+  try {
+    for (;;) {
+      let result;
+      try {
+        result = await reader.read();
+      } catch (error) {
+        if (error.name === "AbortError") throw error;
+        return; // The connection dropped. streamChat notices the missing "done".
+      }
+      if (result.done) return;
+      yield decoder.decode(result.value, { stream: true });
+    }
+  } finally {
+    reader.cancel().catch(() => {});
+  }
+}
+
+/** Split Server-Sent Events text into {name, data}. One event ends at each blank line. */
+export async function* readEvents(chunks) {
+  let buffer = "";
+  for await (const chunk of chunks) {
+    buffer += chunk;
+    let end;
+    while ((end = buffer.indexOf("\n\n")) !== -1) {
+      const block = buffer.slice(0, end);
+      buffer = buffer.slice(end + 2);
+      let name = "message";
+      const data = [];
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event:")) name = line.slice(6).trim();
+        else if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+      }
+      if (data.length) yield { name, data: JSON.parse(data.join("\n")) };
+    }
+  }
+}

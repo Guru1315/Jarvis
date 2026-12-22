@@ -43,10 +43,16 @@ class MessageOut(BaseModel):
     role: Literal["user", "assistant"]
     content: str
     created_at: datetime
+    stopped: bool = Field(description="True for a reply that was stopped before it was finished.")
 
 
-class ConversationOut(BaseModel):
+class ConversationSummary(BaseModel):
     id: str
+    title: str = Field(description="The first message, shortened.")
+    updated_at: datetime
+
+
+class ConversationOut(ConversationSummary):
     created_at: datetime
     messages: list[MessageOut]
 

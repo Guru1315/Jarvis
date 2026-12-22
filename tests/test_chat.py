@@ -65,6 +65,24 @@ def test_read_and_delete_conversation(client):
     assert client.delete(url).status_code == 404
 
 
+def test_list_shows_the_latest_conversation_first(client, ollama):
+    first = say(client, "Tell me   about\ntea").json()["conversation_id"]
+    second = say(client, "x" * 200).json()["conversation_id"]
+    listed = client.get("/api/conversations").json()
+    assert [item["id"] for item in listed] == [second, first]
+    assert listed[1]["title"] == "Tell me about tea"
+    assert len(listed[0]["title"]) == 60
+
+    say(client, "More", conversation_id=first)
+    assert client.get("/api/conversations").json()[0]["id"] == first
+
+
+def test_list_leaves_out_conversations_without_messages(client, ollama):
+    ollama.replies = [[{"error": "out of memory"}]]
+    assert say(client, "Hi").status_code == 502
+    assert client.get("/api/conversations").json() == []
+
+
 def test_long_conversation_drops_oldest_messages(client, ollama, settings):
     settings.context_tokens = 1500
     settings.max_reply_tokens = 100
@@ -293,18 +311,35 @@ def test_stream_that_breaks_ends_with_an_error_event(client, ollama):
     assert again.status_code == 200
 
 
-def test_leaving_mid_reply_frees_the_conversation(client):
+def leave_at_first(client, kind, **request):
+    """Start a reply and leave when the first piece of this kind arrives."""
     service = client.app.state.chat_service
 
-    async def leave_after_first_word():
-        turn = await service.prepare(ChatRequest(message="Hi"))
+    async def start_and_leave():
+        turn = await service.prepare(ChatRequest(message="Hi", **request))
         async with aclosing(service.reply(turn)) as parts:
             async for part in parts:
-                assert part.kind == "token"
                 assert turn.conversation.busy
-                break
+                if part.kind == kind:
+                    break
         return turn.conversation
 
-    conversation = asyncio.run(leave_after_first_word())
+    return asyncio.run(start_and_leave())
+
+
+def test_stopping_mid_reply_keeps_what_was_written(client, ollama):
+    conversation = leave_at_first(client, "token")
+    assert conversation.busy is False
+    messages = client.get(f"/api/conversations/{conversation.id}").json()["messages"]
+    assert [(m["content"], m["stopped"]) for m in messages] == [("Hi", False), ("Hello", True)]
+
+    # The next message can refer to the part that was written.
+    say(client, "Shorter please", conversation_id=conversation.id)
+    assert sent(ollama) == [("user", "Hi"), ("assistant", "Hello"), ("user", "Shorter please")]
+
+
+def test_stopping_before_the_answer_keeps_nothing(client, ollama):
+    ollama.replies = [answer("Hello", thinking=("Let me think",))]
+    conversation = leave_at_first(client, "thinking", think=True)
     assert conversation.busy is False
     assert conversation.messages == []

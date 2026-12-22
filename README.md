@@ -2,13 +2,16 @@
 
 A personal AI assistant that runs entirely on your own computer. Your conversations are never sent to a cloud service.
 
-**Status:** Phase 1 of 7 is complete. JARVIS has a working chat backend with memory within each conversation, health checks, clear error messages and automated tests. The web interface comes next.
+**Status:** Phases 1 and 2 of 7 are complete. You can chat with JARVIS on a dashboard in your browser, watch it write, stop it, return to earlier conversations and have replies read aloud. Next comes memory that survives a restart.
+
+![The JARVIS dashboard: history on the left, a conversation in the middle, and the status panel on the right](docs/dashboard.png)
 
 | Part | What it does |
 | --- | --- |
 | [FastAPI](https://fastapi.tiangolo.com/) | The web server that receives messages and sends back replies |
 | [Ollama](https://docs.ollama.com/) | Runs the AI model on your computer |
 | [Qwen3 4B](https://ollama.com/library/qwen3) | The first model: small enough for a laptop without a graphics card |
+| HTML, CSS and JavaScript | The dashboard. No framework and no build step |
 
 ## Set up
 
@@ -48,13 +51,32 @@ Start the server and leave this window open:
 .venv\Scripts\python -m backend
 ```
 
-In a second window, from the same folder, start chatting:
+Then open <http://127.0.0.1:8000> in your browser. To stop the server, press Ctrl+C in its window.
+
+### The dashboard
+
+| Control | What it does |
+| --- | --- |
+| **Enter** | Sends your message. Shift + Enter starts a new line |
+| **Stop** (the square button) | Ends the reply. What was already written is kept |
+| **Reason first** | JARVIS works the problem out before it answers. Better for hard questions, but about a minute slower |
+| **Continue** | Appears when a reply reached the length limit |
+| **History** | Opens an earlier conversation. The bin button deletes one, after asking you |
+| **Read replies aloud** | Speaks each reply with a voice that is installed on your computer |
+
+The ring on the right shows what JARVIS is doing: blue when it is ready or writing, amber while it reasons, red when something is not running. On a small screen, both side panels open from the top bar.
+
+The microphone button is switched off for now. By default, speech recognition in a browser may send your voice to a cloud service. Speaking to JARVIS comes in Phase 4, once it can be done on your own computer.
+
+### Other ways in
+
+For a chat in the terminal, open a second window in the same folder:
 
 ```powershell
 .venv\Scripts\python scripts\chat.py
 ```
 
-Type `/think` to turn reasoning on or off, `/new` to start again and `/quit` to leave. Press Ctrl+C in the first window to stop the server.
+Type `/think` to turn reasoning on or off, `/new` to start again and `/quit` to leave.
 
 You can also try every endpoint in your browser at <http://127.0.0.1:8000/docs>.
 
@@ -66,6 +88,7 @@ You can also try every endpoint in your browser at <http://127.0.0.1:8000/docs>.
 | `GET /health/ollama` | Is Ollama running, and is the model installed? Returns 200 if ready and 503 if not |
 | `POST /api/chat` | Send a message and get the whole reply at once |
 | `POST /api/chat/stream` | Send a message and get the reply word by word |
+| `GET /api/conversations` | List your conversations, the latest first |
 | `GET /api/conversations/{id}` | Read a conversation |
 | `DELETE /api/conversations/{id}` | Delete a conversation |
 
@@ -81,7 +104,7 @@ A chat request looks like this. Only `message` is required:
 
 Leave out `conversation_id` to start a new conversation. Every reply includes the id to send next time.
 
-The streaming endpoint sends [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events): `start`, then `thinking` (only with `"think": true`), many `token` events, and `done`. If something breaks part-way, the last event is `error`.
+The streaming endpoint sends [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events): `start`, then `thinking` (only with `"think": true`), many `token` events, and `done`. If something breaks part-way, the last event is `error`. If you close the connection part-way, the model stops and the unfinished reply is saved with `"stopped": true`.
 
 ## How fast is it?
 
@@ -92,11 +115,11 @@ JARVIS works without a graphics card, so replies take seconds rather than being 
 - The first message after a break takes several seconds longer, while the model loads.
 - In a very long conversation, an occasional reply starts late because the model has to re-read the history.
 
-Set `"think": true` for hard questions. The model then reasons first, which added about a minute in testing.
+Turn on **Reason first** for hard questions. That added about a minute in testing.
 
 ## Fix problems
 
-Every error has the same shape, with a hint where there is something you can do:
+The dashboard shows what went wrong, what to do about it and a **Try again** button. In the API, every error has the same shape, with a hint where there is something you can do:
 
 ```json
 {"error": {"code": "ollama_unavailable", "message": "...", "hint": "Start the Ollama app, or run: ollama serve"}}
@@ -121,25 +144,32 @@ If port 8000 is already taken, set `JARVIS_PORT` in `.env`. For the terminal cha
 .venv\Scripts\python -m pytest
 ```
 
-This takes a few seconds and does not need Ollama. To also test the real model:
+This takes a few seconds and does not need Ollama. To test the real model:
 
 ```powershell
 .venv\Scripts\python -m pytest -m live
 ```
 
-## Limits in Phase 1
+To test the dashboard's JavaScript, you need [Node.js](https://nodejs.org/). JARVIS itself does not use it:
+
+```powershell
+node --test "tests/frontend/*.test.mjs"
+```
+
+## Limits for now
 
 - Conversations are kept in memory, so **they are gone when the server stops**. Phase 3 saves them to disk.
 - There is no login. JARVIS only listens on your own computer, and should stay that way until Phase 7.
 - A 4B model makes mistakes. Check anything important.
 - It cannot browse the web, open files or perform actions yet.
+- Reading aloud needs a browser that can use a voice installed on your computer. It was tested in Chrome on Windows, with English voices. If there is no such voice, the switch is turned off.
 
 ## Roadmap
 
 1. **Chat backend** (done)
-2. Web interface: dark, responsive dashboard with chat and history
+2. **Web interface** (done): dark, responsive dashboard with chat and history
 3. Memory: conversations and preferences saved in SQLite
-4. Voice: speak to JARVIS and hear it answer
+4. Voice: speak to JARVIS, with speech recognition on your own computer
 5. Documents: ask questions about your PDFs
 6. Automation: Activepieces workflows and agents, with your approval before any outside action
 7. Security and deployment

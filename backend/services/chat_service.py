@@ -1,5 +1,6 @@
 """The heart of JARVIS: turns a message into a reply and remembers both."""
 
+import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator, Callable
@@ -89,7 +90,12 @@ class ChatService:
         )
 
     async def reply(self, turn: Turn) -> AsyncIterator[ReplyPart]:
-        """Yield the reply as it is written. The turn is saved only once it is complete."""
+        """Yield the reply as it is written, then save the turn.
+
+        If the caller leaves part-way, which is how the Stop button works, the words written
+        so far are saved. "Make that shorter" then still makes sense. If Ollama fails, nothing
+        is saved and the same message can be sent again.
+        """
         conversation = turn.conversation
         _refuse_if_busy(conversation)
         conversation.busy = True
@@ -119,8 +125,13 @@ class ChatService:
             if not answer.strip():
                 raise OllamaFailed("The model returned an empty reply.", "Try rephrasing.")
             self._store.add_turn(conversation, turn.question, answer.strip())
-        except BaseException as error:
-            # Includes the caller disconnecting. The question itself is private: never log it.
+        except (asyncio.CancelledError, GeneratorExit):
+            if answer.strip():
+                self._store.add_turn(conversation, turn.question, answer.strip(), stopped=True)
+            logger.info("The caller left after %.1fs", time.perf_counter() - started)
+            raise
+        except Exception as error:
+            # The question itself is private: never log it.
             logger.warning(
                 "Reply stopped after %.1fs: %s", time.perf_counter() - started, type(error).__name__
             )

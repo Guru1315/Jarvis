@@ -1,6 +1,7 @@
 """Builds the JARVIS web application."""
 
 import logging
+import mimetypes
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -12,10 +13,16 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from backend import __version__
 from backend.api import chat, conversations, health
 from backend.api.error_handlers import add_error_handlers
-from backend.config.settings import Settings
+from backend.api.security_headers import SecurityHeadersMiddleware
+from backend.config.settings import PROJECT_ROOT, Settings
 from backend.database.conversation_store import InMemoryConversationStore
 from backend.services.chat_service import ChatService
 from backend.services.ollama_client import OllamaClient
+
+# Windows looks file types up in the registry, where other programs can change them.
+# Browsers refuse to run scripts that arrive with the wrong type.
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
 
 
 def create_app(
@@ -46,9 +53,11 @@ def create_app(
         description="A personal AI assistant that runs on your own computer.",
         lifespan=lifespan,
     )
+    app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
     add_error_handlers(app)
     app.include_router(health.router)
     app.include_router(chat.router)
     app.include_router(conversations.router)
+    app.frontend("/", directory=PROJECT_ROOT / "frontend", fallback=None)
     return app

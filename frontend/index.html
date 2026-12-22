@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#070c13">
+  <title>JARVIS</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body data-state="connecting">
+
+  <!-- Icons, drawn once here and reused with <use href="#icon-..."> -->
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="icon-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h16"/></symbol>
+    <symbol id="icon-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="icon-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="icon-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></symbol>
+    <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></symbol>
+    <symbol id="icon-mic" viewBox="0 0 24 24"><rect x="9.5" y="4" width="5" height="10" rx="2.5"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V20M4 4l16 16"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <button class="icon-button" type="button" popovertarget="sidebar" aria-label="Conversations">
+      <svg><use href="#icon-menu"/></svg>
+    </button>
+    <span class="wordmark">JARVIS</span>
+    <button class="status-pill" type="button" popovertarget="systems">
+      <span class="status-dot" aria-hidden="true"></span>
+      <span data-state-label aria-live="polite">Connecting</span>
+    </button>
+  </header>
+
+  <nav class="sidebar" id="sidebar" popover aria-label="Conversations">
+    <p class="wordmark">JARVIS</p>
+    <button class="new-chat" id="new-chat" type="button">
+      <svg aria-hidden="true"><use href="#icon-plus"/></svg>New conversation
+    </button>
+    <h2 class="label">History</h2>
+    <ul class="history" id="history"></ul>
+    <p class="note">History lasts until the server stops. Saving it for good comes in Phase 3.</p>
+  </nav>
+
+  <main class="chat">
+    <div class="log-scroll" id="log-scroll">
+      <section class="welcome" id="welcome">
+        <h1 id="greeting">Hello.</h1>
+        <p>Everything you type stays on this computer.</p>
+        <div class="suggestions" id="suggestions">
+          <button type="button">Explain how the internet works, simply</button>
+          <button type="button">Help me plan a productive day</button>
+          <button type="button">Write a Python function that finds duplicates in a list</button>
+        </div>
+      </section>
+      <div class="log" id="log" role="log" aria-label="Conversation" aria-live="off"></div>
+    </div>
+
+    <form class="composer" id="composer">
+      <div class="alert" id="alert" role="alert" hidden></div>
+      <div class="composer-box">
+        <textarea id="message" rows="1" placeholder="Message JARVIS" aria-label="Message JARVIS" autocomplete="off"></textarea>
+        <div class="composer-tools">
+          <label class="switch" title="JARVIS reasons before it answers. Better for hard questions, but about a minute slower.">
+            <input type="checkbox" role="switch" id="think"><span class="track" aria-hidden="true"></span>Reason first
+          </label>
+          <span class="composer-actions">
+            <button class="icon-button" id="mic" type="button" aria-disabled="true" aria-label="Voice input, not available yet" title="Speaking to JARVIS comes in Phase 4">
+              <svg aria-hidden="true"><use href="#icon-mic"/></svg>
+            </button>
+            <button class="send" id="send" type="submit" aria-label="Send">
+              <svg aria-hidden="true"><use href="#icon-send" id="send-icon"/></svg>
+            </button>
+          </span>
+        </div>
+      </div>
+      <p class="hint">Enter sends, Shift + Enter adds a line. JARVIS can be wrong, so check what matters.</p>
+    </form>
+  </main>
+
+  <aside class="systems" id="systems" popover aria-label="System status">
+    <div class="core" aria-hidden="true">
+      <svg viewBox="0 0 200 200">
+        <defs>
+          <radialGradient id="core-light">
+            <stop offset="0" stop-color="#fff"/>
+            <stop offset=".35" stop-color="currentColor"/>
+            <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <circle class="ticks" cx="100" cy="100" r="94"/>
+        <circle class="orbit" cx="100" cy="100" r="82"/>
+        <circle class="cells" cx="100" cy="100" r="62"/>
+        <circle class="rim" cx="100" cy="100" r="46"/>
+        <circle class="light" cx="100" cy="100" r="40"/>
+      </svg>
+    </div>
+    <p class="core-state" role="status"><span data-state-label>Connecting</span></p>
+    <p class="core-detail" id="state-detail"></p>
+
+    <dl class="readouts">
+      <div><dt>Model</dt><dd id="stat-model">–</dd></div>
+      <div><dt>In memory</dt><dd id="stat-loaded">–</dd></div>
+      <div><dt>Ollama</dt><dd id="stat-ollama">–</dd></div>
+      <div><dt>First word</dt><dd id="stat-first">–</dd></div>
+      <div><dt>Last reply</dt><dd id="stat-reply">–</dd></div>
+    </dl>
+
+    <h2 class="label">Voice</h2>
+    <label class="switch">
+      <input type="checkbox" role="switch" id="speak"><span class="track" aria-hidden="true"></span>Read replies aloud
+    </label>
+    <p class="note" id="speak-note">Uses a voice built into this computer.</p>
+  </aside>
+
+  <noscript>JARVIS needs JavaScript to run.</noscript>
+</body>
+</html>

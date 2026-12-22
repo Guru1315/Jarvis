@@ -31,10 +31,16 @@ class InMemoryConversationStore:
                 "Leave out conversation_id to start a new one.",
             ) from None
 
-    def add_turn(self, conversation: Conversation, question: str, answer: str) -> None:
-        """Save a question and its answer together, so history never holds half a turn."""
+    def list_recent(self) -> list[Conversation]:
+        """Conversations that contain messages, the most recently used first."""
+        return [item for item in reversed(self._conversations.values()) if item.messages]
+
+    def add_turn(
+        self, conversation: Conversation, question: str, answer: str, stopped: bool = False
+    ) -> None:
+        """Save a question together with its answer, so a question is never left alone."""
         conversation.messages.append(Message("user", question))
-        conversation.messages.append(Message("assistant", answer))
+        conversation.messages.append(Message("assistant", answer, stopped=stopped))
         # Move it to the end: the front of the dict is the least recently used.
         if self._conversations.pop(conversation.id, None):
             self._conversations[conversation.id] = conversation

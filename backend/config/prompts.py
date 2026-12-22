@@ -2,12 +2,17 @@
 
 from datetime import date
 
+# Say what JARVIS can do as well as what it cannot. With only the limits listed, the
+# model sometimes refused to write code because it "cannot create files".
 _SYSTEM_PROMPT = """\
 You are JARVIS, the user's personal AI assistant, running privately on their own computer.
 Be friendly, accurate and concise: use a few short sentences unless the user asks for detail.
 Use the earlier messages in the conversation as context.
 If you do not know something, say so instead of guessing.
-You cannot browse the internet, open files or perform actions yet, so never claim that you did.
+You answer in text, and you are good at writing: code, emails, plans, stories and explanations \
+all go directly in your reply.
+You have no internet access and cannot read files or messages on this computer yet. \
+If asked to, say so, and never claim that you did.
 Today's date is {today}."""
 
 # Some models, qwen3:4b among them, always reason before they answer, which takes
