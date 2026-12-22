@@ -74,7 +74,7 @@ The microphone button is switched off for now. By default, speech recognition in
 
 - **Conversations** are saved after every reply. You can continue one weeks later.
 - **Facts** are used in every conversation. Start a message with "Remember that", for example "Remember that I am vegetarian", or add facts under **Memory**. JARVIS saves the first sentence and shows you what it saved, with an **Undo** button. JARVIS never saves a fact by itself. Everything else you say stays in its own conversation.
-- **Long conversations:** the model can only read a limited amount at once. When a conversation gets too long, JARVIS writes short notes on it and reads those instead of the oldest messages. This happens in the background after a reply and keeps the processor busy for about a minute. A line in the conversation shows where the notes take over, and you can open it to read them. The messages themselves are always kept.
+- **Long conversations:** the model can only read a limited amount at once. When a conversation gets too long, JARVIS writes short notes on it and reads those instead of the oldest messages. This happens in the background after a reply and keeps the processor busy for one to two minutes. A line in the conversation shows where the notes take over, and you can open it to read them. The messages themselves are always kept.
 
 Everything is in one file, `data/jarvis.db`. To make a backup, stop JARVIS and copy that file. To erase everything, stop JARVIS and delete it. Git ignores the `data` folder, so it is never uploaded.
 

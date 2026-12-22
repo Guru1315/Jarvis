@@ -2,7 +2,7 @@
 
 The model can only read a limited amount. When a conversation gets close to that limit,
 JARVIS writes short notes on it, and from then on sends the notes instead of the oldest
-messages. That takes about a minute on a CPU, so it happens in the background after a reply,
+messages. That takes a minute or two on a CPU, so it happens in the background after a reply,
 while you read. A new message always goes first: it stops the notes at once.
 """
 

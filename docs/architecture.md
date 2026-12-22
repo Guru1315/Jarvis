@@ -86,7 +86,7 @@ A long conversation does not fit in the context window. Phase 1 simply left out 
 
 Three things make this work on a slow computer:
 
-- **It happens in the background.** Writing notes and reading the shortened conversation takes about a minute. JARVIS starts after a reply, when the history is three quarters full, so the space is ready before it is needed. A new message always goes first and stops the notes at once. JARVIS tries again after the next reply.
+- **It happens in the background.** Writing notes and reading the shortened conversation takes one to two minutes. JARVIS starts after a reply, when the history is three quarters full, so the space is ready before it is needed. A new message always goes first and stops the notes at once. JARVIS tries again after the next reply.
 - **It drops a lot, rarely.** Ollama re-reads a prompt only from the first point where it changed. Dropping one old message every time would change the beginning on every request and force a full re-read. JARVIS drops down to half the available space instead, so the next several replies stay fast.
 - **It asks at the end of the same conversation.** The model has just read those messages and still has them in its cache, so it can start writing within seconds.
 
