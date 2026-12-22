@@ -2,15 +2,16 @@
 
 A personal AI assistant that runs entirely on your own computer. Your conversations are never sent to a cloud service.
 
-**Status:** Phases 1 to 3 of 7 are complete. You can chat with JARVIS on a dashboard in your browser. It saves your conversations, remembers the facts you ask it to, and can read its replies aloud. Next comes speaking to it.
+**Status:** Phases 1 to 4 of 7 are complete. You can type or speak to JARVIS on a dashboard in your browser, and it can read its replies aloud. It saves your conversations and remembers the facts you ask it to. Next come questions about your own documents.
 
-![The JARVIS dashboard: history on the left, a conversation in the middle, and the status panel on the right](docs/dashboard.png)
+![The JARVIS dashboard while it listens: history on the left, a conversation in the middle, and the status panel on the right](docs/dashboard.png)
 
 | Part | What it does |
 | --- | --- |
 | [FastAPI](https://fastapi.tiangolo.com/) | The web server that receives messages and sends back replies |
 | [Ollama](https://docs.ollama.com/) | Runs the AI model on your computer |
 | [Qwen3 4B](https://ollama.com/library/qwen3) | The first model: small enough for a laptop without a graphics card |
+| [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) and [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/) | Turn your voice into text on your computer |
 | [SQLite](https://www.sqlite.org/) | Saves everything in one file on your computer. It comes with Python |
 | HTML, CSS and JavaScript | The dashboard. No framework and no build step |
 
@@ -18,7 +19,7 @@ A personal AI assistant that runs entirely on your own computer. Your conversati
 
 JARVIS is built and tested on Windows. It should also run on macOS and Linux, but that is untested.
 
-You need [Python 3.12](https://www.python.org/downloads/), [Git](https://git-scm.com/) and [Ollama](https://ollama.com/download), and about 4 GB of free RAM. The commands below are for Windows PowerShell.
+You need [Python 3.12](https://www.python.org/downloads/), [Git](https://git-scm.com/) and [Ollama](https://ollama.com/download), and about 4 GB of free RAM. Speaking to JARVIS needs 1 GB more while you use it. The commands below are for Windows PowerShell.
 
 1. Download the model (2.5 GB, once):
 
@@ -42,6 +43,12 @@ You need [Python 3.12](https://www.python.org/downloads/), [Git](https://git-scm
 
    On macOS or Linux, use `python3.12 -m venv .venv`, and `.venv/bin/python` wherever this guide says `.venv\Scripts\python`.
 
+4. Download the speech model (482 MB, once), so that you can speak to JARVIS. Skip this if you only want to type:
+
+   ```powershell
+   .venv\Scripts\python scripts\get_speech_model.py
+   ```
+
 Settings are optional. To change any, copy `.env.example` to `.env` and edit it. Git ignores `.env`, so it stays private.
 
 ## Use
@@ -59,16 +66,28 @@ Then open <http://127.0.0.1:8000> in your browser. To stop the server, press Ctr
 | Control | What it does |
 | --- | --- |
 | **Enter** | Sends your message. Shift + Enter starts a new line |
+| **Microphone** | Turns what you say into text. See [Speak to JARVIS](#speak-to-jarvis) |
 | **Stop** (the square button) | Ends the reply. What was already written is kept |
 | **Reason first** | JARVIS works the problem out before it answers. Better for hard questions, but about a minute slower |
 | **Continue** | Appears when a reply reached the length limit |
 | **History** | Opens an earlier conversation, or searches in all of them. The bin button deletes one, after asking you |
 | **Memory** | What JARVIS should call you, how long its replies should be, and facts to remember |
-| **Read replies aloud** | Speaks each reply with a voice that is installed on your computer |
+| **Read replies aloud** | Speaks each reply while it is being written, with a voice that is installed on your computer. **Read aloud** below a reply reads only that one |
+| **Send what I say at once** | Sends your spoken message without waiting for you to check it |
 
-The ring on the right shows what JARVIS is doing: blue when it is ready or writing, amber while it reasons, red when something is not running. On a small screen, both side panels open from the top bar.
+The ring on the right shows what JARVIS is doing: blue when it is ready or writing, green while it listens to you, amber while it reasons, red when something is not running. On a small screen, both side panels open from the top bar.
 
-The microphone button is switched off for now. By default, speech recognition in a browser may send your voice to a cloud service. Speaking to JARVIS comes in Phase 4, once it can be done on your own computer.
+### Speak to JARVIS
+
+1. Press the microphone button. The first time, your browser asks whether JARVIS may use the microphone.
+2. Speak in English. JARVIS stops listening when you pause for two seconds. You can also press the button again to finish, or Esc to cancel.
+3. Your words appear in the message box. Correct them if needed, and press Enter.
+
+For a conversation without the keyboard, turn on **Read replies aloud** and **Send what I say at once**. You then only press the microphone button before each message.
+
+Your voice never leaves your computer. The recording is turned into text by JARVIS itself, and is not saved. The microphone is only on while the button is filled with green.
+
+The speech model takes up 660 MB on your disk, in the folder `models/speech`. It is loaded when you press the microphone button, and leaves the memory five minutes after you last used it.
 
 ### What JARVIS remembers
 
@@ -98,6 +117,8 @@ You can also try every endpoint in your browser at <http://127.0.0.1:8000/docs>.
 | `GET /health/ollama` | Is Ollama running, and is the model installed? Returns 200 if ready and 503 if not |
 | `POST /api/chat` | Send a message and get the whole reply at once |
 | `POST /api/chat/stream` | Send a message and get the reply word by word |
+| `POST /api/speech` | Turn a recording into text. Send a 16-bit WAV file with one channel, at most two minutes long |
+| `POST /api/speech/prepare` | Load the speech model, so that the next recording is faster |
 | `GET /api/conversations` | List your conversations, the latest first. Add `?search=words` to search |
 | `GET /api/conversations/{id}` | Read a conversation |
 | `DELETE /api/conversations/{id}` | Delete a conversation |
@@ -128,6 +149,7 @@ JARVIS works without a graphics card, so replies take seconds rather than being 
 - The model writes about 6 tokens a second, roughly 4 words.
 - The first message after a break takes several seconds longer, while the model loads.
 - When you return to a long conversation, the first reply starts late, because the model has to read it again. For a very long one that takes up to a minute.
+- A spoken sentence becomes text in one to two seconds. The first time after a break takes a little longer, while the speech model loads.
 - On battery power, laptops slow down and JARVIS does too.
 
 Turn on **Reason first** for hard questions. That added about a minute in testing.
@@ -152,7 +174,17 @@ The dashboard shows what went wrong, what to do about it and a **Try again** but
 | `memory_full` | There is no room for another fact | Remove one under **Memory** |
 | `memory_too_long` | A fact has more than 300 characters | Shorten it, or split it into separate facts |
 | `storage_failed` | The database cannot be used | Check for a full disk, or another program that has `data/jarvis.db` open |
+| `speech_not_installed` | The speech model is missing | `.venv\Scripts\python scripts\get_speech_model.py` |
+| `speech_failed` | The speech model does not work | Delete `models/speech` and install it again with the same command |
+| `invalid_recording`, `recording_too_large` | Not a usable recording | Send a 16-bit WAV file with one channel, at most two minutes long |
 | `invalid_input` | The request is malformed | See <http://127.0.0.1:8000/docs> |
+
+If JARVIS does not hear you, check these:
+
+- Your browser may use the microphone on this page. The icon next to the address shows and changes this.
+- Windows allows it as well: **Settings > Privacy & security > Microphone**.
+- The right microphone is chosen in the browser's settings.
+- The address is `http://127.0.0.1:8000` or `http://localhost:8000`. Browsers block the microphone on other addresses without encryption.
 
 If port 8000 is already taken, set `JARVIS_PORT` in `.env`. For the terminal chat, set `JARVIS_SERVER` to the new address.
 
@@ -162,7 +194,7 @@ If port 8000 is already taken, set `JARVIS_PORT` in `.env`. For the terminal cha
 .venv\Scripts\python -m pytest
 ```
 
-This takes about ten seconds and does not need Ollama. The tests use their own temporary database, never yours. To test the real model:
+This takes about ten seconds and needs neither Ollama nor the speech model. The tests use their own temporary database, never yours. To test the real model:
 
 ```powershell
 .venv\Scripts\python -m pytest -m live
@@ -180,16 +212,21 @@ node --test "tests/frontend/*.test.mjs"
 - There is no login. JARVIS only listens on your own computer, and should stay that way until Phase 7.
 - A 4B model makes mistakes. Check anything important.
 - It cannot browse the web, open files or perform actions yet.
-- Reading aloud needs a browser that can use a voice installed on your computer. It was tested in Chrome on Windows, with English voices. If there is no such voice, the switch is turned off.
+- JARVIS understands spoken English only, and can mishear names and numbers. It was tested with computer voices, with and without noise, but not yet with many real people and accents. Check the text before you send something important.
+- Reading aloud needs a browser that can use a voice installed on your computer. It was tested in Edge and Chrome on Windows, with English voices. If there is no such voice, the switch is turned off.
 
 ## Roadmap
 
 1. **Chat backend** (done)
 2. **Web interface** (done): dark, responsive dashboard with chat and history
 3. **Memory** (done): conversations, facts and preferences saved in SQLite
-4. Voice: speak to JARVIS, with speech recognition on your own computer
+4. **Voice** (done): speak to JARVIS and listen to it, on your own computer
 5. Documents: ask questions about your PDFs
 6. Automation: Activepieces workflows and agents, with your approval before any outside action
 7. Security and deployment
+
+## Credits
+
+The speech model is [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) by NVIDIA, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project converted it to a smaller format. It is downloaded from there and is not part of this repository.
 
 [docs/architecture.md](docs/architecture.md) explains how the code is organised and why.

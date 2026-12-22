@@ -44,6 +44,12 @@ class Settings(BaseSettings):
 
     max_message_chars: int = Field(default=4000, ge=1)
 
+    # Where scripts/get_speech_model.py puts the speech model.
+    speech_model: Path = PROJECT_ROOT / "models" / "speech"
+    # More are not faster, and get in the way when the chat model works at the same time.
+    speech_threads: int = Field(default=2, ge=1)
+    speech_keep_loaded_seconds: float = Field(default=300, ge=0)
+
     def prompt_tokens(self, think: bool) -> int:
         """Tokens left for instructions, history and the new message."""
         reserved = self.max_reply_tokens + CONTEXT_MARGIN_TOKENS
@@ -61,7 +67,7 @@ class Settings(BaseSettings):
         """The most that notes on a long conversation may use."""
         return min(200, self.prompt_tokens(think=True) // 8)
 
-    @field_validator("database")
+    @field_validator("database", "speech_model")
     @classmethod
     def _start_at_the_project(cls, path: Path) -> Path:
         return PROJECT_ROOT / path  # An absolute path stays as it is.

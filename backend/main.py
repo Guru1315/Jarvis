@@ -3,15 +3,16 @@
 import logging
 import mimetypes
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import httpx2
 from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend import __version__
-from backend.api import chat, conversations, health, memory
+from backend.api import chat, conversations, health, memory, speech
 from backend.api.error_handlers import add_error_handlers
 from backend.api.security_headers import SecurityHeadersMiddleware
 from backend.config.settings import PROJECT_ROOT, Settings
@@ -23,6 +24,7 @@ from backend.services.context import ContextBuilder
 from backend.services.memory import MemoryService
 from backend.services.note_keeper import NoteKeeper
 from backend.services.ollama_client import OllamaClient
+from backend.services.speech import Listen, SpeechRecognizer, load_model
 from backend.services.writer import Writer
 
 # Windows looks file types up in the registry, where other programs can change them.
@@ -34,8 +36,9 @@ mimetypes.add_type("text/css", ".css")
 def create_app(
     settings: Settings | None = None,
     ollama_transport: httpx2.AsyncBaseTransport | None = None,
+    load_speech_model: Callable[[Path, int], Listen] = load_model,
 ) -> FastAPI:
-    """Create the app. Tests pass their own settings and a pretend Ollama."""
+    """Create the app. Tests pass their own settings, a pretend Ollama and a pretend ear."""
     settings = settings or Settings()
     logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logging.getLogger("backend").setLevel(settings.log_level)
@@ -57,10 +60,17 @@ def create_app(
         app.state.memory = memories
         app.state.notes = notes
         app.state.chat_service = ChatService(settings, store, memories, context, writer, notes)
+        app.state.speech = SpeechRecognizer(
+            settings.speech_model,
+            settings.speech_threads,
+            settings.speech_keep_loaded_seconds,
+            load_speech_model,
+        )
         app.state.started_at = time.monotonic()
         try:
             yield
         finally:
+            app.state.speech.close()
             await app.state.chat_service.finish()
             await notes.stop()
             await ollama.close()
@@ -79,5 +89,6 @@ def create_app(
     app.include_router(chat.router)
     app.include_router(conversations.router)
     app.include_router(memory.router)
+    app.include_router(speech.router)
     app.frontend("/", directory=PROJECT_ROOT / "frontend", fallback=None)
     return app

@@ -1,20 +1,25 @@
 // Connects the page to the server: sending messages, history, status and voice.
 
 import * as api from "./api.js";
+import { Dictation } from "./dictation.js";
 import { HistoryList } from "./history.js";
+import { renderMarkdown } from "./markdown.js";
 import { MemoryPanel } from "./memory.js";
 import { ReplyTurn, notesLine, userTurn } from "./turns.js";
 import { Speaker } from "./voice.js";
 
+const $ = (id) => document.getElementById(id);
+
 const STATUS_EVERY_MS = 20_000;
 const SEARCH_AFTER_MS = 200;
 const CONTINUE = "Please continue from where you stopped.";
+const USUAL_HINT = $("hint").textContent;
 
-const $ = (id) => document.getElementById(id);
 const page = {
   log: $("log"), scroll: $("log-scroll"), welcome: $("welcome"), alert: $("alert"),
   composer: $("composer"), message: $("message"), send: $("send"), sendIcon: $("send-icon"),
-  think: $("think"), speak: $("speak"), search: $("search"), core: document.querySelector(".core"),
+  mic: $("mic"), hint: $("hint"), think: $("think"), speak: $("speak"), autoSend: $("auto-send"),
+  search: $("search"), core: document.querySelector(".core"),
 };
 
 let conversationId = null;
@@ -26,6 +31,7 @@ let status = null; // The last answer from /health/ollama.
 const STATES = {
   connecting: "Connecting", ready: "Ready", reading: "Reading", thinking: "Reasoning",
   writing: "Writing", speaking: "Speaking", offline: "Offline",
+  listening: "Listening", understanding: "Understanding",
 };
 
 function setState(state, detail = "") {
@@ -44,7 +50,9 @@ function pulse() {
 
 function showRestingState() {
   if (writing) return;
-  if (speaker.speaking) setState("speaking", "Reading the reply aloud.");
+  if (dictation.state === "listening") setState("listening");
+  else if (dictation.state === "understanding") setState("understanding", "Turning your words into text.");
+  else if (speaker.speaking) setState("speaking", "Reading the reply aloud.");
   else if (!status) setState("connecting");
   else if (status.status !== "ok") setState("offline", status.message);
   else setState("ready", status.model_loaded ? "" : "The first reply takes longer while the model loads.");
@@ -83,6 +91,53 @@ function showVoiceControls() {
   $("speak-note").textContent = speaker.available
     ? "Uses a voice built into this computer."
     : "This browser has no voice that works offline.";
+  for (const button of page.log.querySelectorAll("[data-read]")) {
+    button.hidden = !speaker.available;
+    const reading = speaker.speaking && speaker.source === button.closest(".turn");
+    button.textContent = reading ? "Stop reading" : "Read aloud";
+  }
+}
+
+const dictation = new Dictation({
+  state: showDictation,
+  level(loudness) {
+    if (document.body.dataset.state === "listening") {
+      page.core.style.setProperty("--energy", Math.min(1, loudness * 8).toFixed(2));
+    }
+  },
+  text(text) {
+    page.message.value = [page.message.value.trimEnd(), text].filter(Boolean).join(" ");
+    showSendButton();
+    page.message.focus();
+    if (page.autoSend.checked) submit();
+  },
+  problem({ message, hint }) {
+    showHint([message, hint].filter(Boolean).join(" "), { problem: true });
+  },
+});
+
+const MIC_LABELS = {
+  off: "Speak", starting: "Cancel", listening: "Finish speaking", understanding: "Cancel",
+};
+const MIC_HINTS = {
+  starting: "Waiting for the microphone. Your browser may ask you for permission.",
+  listening: "Listening. Pause, or press the button again, when you have finished. Esc cancels.",
+  understanding: "Turning your words into text.",
+};
+
+function showDictation(state) {
+  if (state === "starting") speaker.stop(); // Otherwise JARVIS would hear itself.
+  page.mic.dataset.state = state;
+  page.mic.ariaLabel = page.mic.title = MIC_LABELS[state];
+  page.core.style.setProperty("--energy", 0);
+  showHint(MIC_HINTS[state]);
+  showRestingState();
+}
+
+function showHint(text = USUAL_HINT, { problem = false } = {}) {
+  page.hint.textContent = text;
+  page.hint.classList.toggle("problem-hint", problem);
+  page.hint.classList.toggle("important", text !== USUAL_HINT); // Small screens show only these.
 }
 
 // --- Conversation ------------------------------------------------------------------
@@ -141,7 +196,7 @@ async function openConversation(id) {
         addTurn(userTurn(message.content));
       } else {
         const reply = ReplyTurn.saved(message);
-        copyButton(reply);
+        replyButtons(reply);
         addTurn(reply.node);
       }
     }
@@ -184,13 +239,14 @@ function keepingScroll(change) {
 
 async function send(text) {
   if (writing || !text) return;
-  speaker.stop();
   const controller = (writing = new AbortController());
   const question = userTurn(text);
   const reply = new ReplyTurn();
   let savedMemory = null;
   addTurn(question);
   addTurn(reply.node);
+  speaker.begin(reply.node);
+  if (dictation.state !== "off") speaker.stop(); // JARVIS does not talk while you do.
   page.scroll.scrollTop = page.scroll.scrollHeight;
   showSendButton();
 
@@ -228,11 +284,12 @@ async function send(text) {
         if (document.body.dataset.state !== "writing") setState("writing");
         pulse();
         keepingScroll(() => reply.addAnswer(data.text));
+        if (page.speak.checked) speaker.follow(readableText(reply));
       } else if (name === "done") {
         keepingScroll(() => showFinished(reply, data));
       }
     }
-    if (page.speak.checked) speaker.say(readableText(reply.node));
+    if (page.speak.checked) speaker.follow(readableText(reply), { finished: true });
   } catch (error) {
     keepingScroll(() => showInterrupted(error, { controller, question, reply, retry }));
   } finally {
@@ -257,15 +314,16 @@ function showFinished(reply, { reply: answer, truncated, stats }) {
       send(CONTINUE);
     });
   }
-  copyButton(reply);
+  replyButtons(reply);
 }
 
 function showInterrupted(error, { controller, question, reply, retry }) {
+  speaker.stop();
   if (controller.signal.aborted) {
     reply.finish();
     if (reply.answer) {
       reply.addNote("Stopped. JARVIS remembers what it wrote so far.");
-      copyButton(reply);
+      replyButtons(reply);
     } else {
       question.classList.add("unsent");
       reply.addNote("Stopped before the answer began, so this message was not kept.");
@@ -300,14 +358,25 @@ function showSavedMemory(reply, memory) {
   });
 }
 
-function copyButton(reply) {
-  const button = reply.addButton("Copy", () => {});
-  button.dataset.copy = reply.answer;
+function replyButtons(reply) {
+  reply.addButton("Copy", () => {}).dataset.copy = reply.answer;
+  const read = reply.addButton("Read aloud", () => {
+    if (speaker.speaking && speaker.source === reply.node) {
+      speaker.stop();
+      return;
+    }
+    dictation.cancel();
+    speaker.begin(reply.node);
+    speaker.follow(readableText(reply), { finished: true });
+  });
+  read.dataset.read = "";
+  showVoiceControls();
 }
 
-/** The reply as it should be spoken: without code blocks and buttons. */
-function readableText(node) {
-  const copy = node.querySelector(".text").cloneNode(true);
+/** The reply as it should be spoken: without code blocks and tables. */
+function readableText({ answer }) {
+  const copy = document.createElement("div");
+  copy.append(...renderMarkdown(answer));
   for (const code of copy.querySelectorAll(".code, .table")) code.remove();
   for (const block of copy.querySelectorAll("p, li, h3, h4, br")) block.append("\n");
   return copy.textContent;
@@ -336,7 +405,15 @@ page.composer.addEventListener("submit", (event) => {
   else submit();
 });
 
-page.message.addEventListener("input", showSendButton);
+page.mic.addEventListener("click", () => dictation.press());
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && dictation.state !== "off") dictation.cancel();
+});
+
+page.message.addEventListener("input", () => {
+  showSendButton();
+  if (dictation.state === "off") showHint();
+});
 page.message.addEventListener("keydown", (event) => {
   // isComposing: Enter also confirms a word in keyboards for Tamil, Hindi, Japanese and others.
   if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
@@ -375,14 +452,17 @@ page.log.addEventListener("click", async (event) => {
   setTimeout(() => (button.textContent = label), 1500);
 });
 
-for (const option of [page.think, page.speak]) {
+for (const option of [page.think, page.speak, page.autoSend]) {
   option.checked = localStorage.getItem(`jarvis.${option.id}`) === "on";
   option.addEventListener("change", () => localStorage.setItem(`jarvis.${option.id}`, option.checked ? "on" : "off"));
 }
 page.speak.addEventListener("change", () => {
   if (!page.speak.checked) speaker.stop();
 });
-window.addEventListener("pagehide", () => speaker.stop());
+window.addEventListener("pagehide", () => {
+  speaker.stop();
+  dictation.cancel();
+});
 
 // --- Start --------------------------------------------------------------------------------
 

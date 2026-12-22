@@ -11,6 +11,8 @@ flowchart LR
     Chat --> Context["services/context.py<br>chooses what the model reads"]
     Chat --> Writer["services/writer.py<br>asks the model for text"]
     Notes["services/note_keeper.py<br>notes on long conversations"] --> Writer
+    You -->|voice| Page
+    API --> Speech["services/speech.py<br>turns speech into text"]
     Writer <--> Ollama["Ollama<br>runs qwen3:4b"]
 ```
 
@@ -18,12 +20,12 @@ flowchart LR
 | --- | --- |
 | `frontend/` | The dashboard: one page, one stylesheet and small JavaScript modules |
 | `backend/api/` | Web addresses, and turning errors into responses. No chat logic |
-| `backend/services/` | The chat logic, the context window and the Ollama connection |
+| `backend/services/` | The chat logic, the context window, the Ollama connection and speech recognition |
 | `backend/database/` | Saves conversations, facts and preferences in SQLite |
 | `backend/models/` | The shape of the data |
 | `backend/config/` | Settings and the instructions that give JARVIS its character |
-| `scripts/` | The terminal chat |
-| `tests/` | Automated tests with a pretend Ollama, plus a few with the real model |
+| `scripts/` | The terminal chat, and the download of the speech model |
+| `tests/` | Automated tests with a pretend Ollama and a pretend speech model, plus a few with the real model |
 
 Each part only knows the one next to it. The dashboard uses the same endpoints as the terminal chat, and only `backend/database/` contains SQL.
 
@@ -37,6 +39,8 @@ Inside `frontend/js/`, each file has one job as well:
 | `markdown.js` | Turns the model's text into headings, lists, tables and code |
 | `history.js` | The list of conversations |
 | `memory.js` | The Memory window |
+| `dictation.js` | Speaking instead of typing, from the press of the button to the text |
+| `microphone.js`, `recorder-worklet.js` | Record sound and notice when you have finished speaking |
 | `voice.js` | Reads replies aloud |
 | `dom.js` | Two small helpers for creating page elements |
 
@@ -136,9 +140,50 @@ The page is plain HTML, CSS and JavaScript, served by FastAPI itself. One comman
 
 A model can write anything, including HTML that would run as code. `markdown.js` therefore creates each element itself and inserts the model's words as plain text. As a second lock, `security_headers.py` tells the browser to run only scripts that come from JARVIS and to contact no other server.
 
+### Speech recognition on this computer
+
+By default, a browser may send your voice to a cloud service to turn it into text. JARVIS is private, so it has to happen on this computer. These were the options:
+
+| Option | Result |
+| --- | --- |
+| The browser's offline recognition | On the test laptop, Chrome and Edge offer it only in a quality meant for short commands, not for whole sentences |
+| Ollama | Needs a model of at least 4.6 GB, next to the one for chatting. Too much for 16 GB of RAM |
+| faster-whisper | Not tested. It brings about 90 MB of packages, against 21 MB for sherpa-onnx |
+| sherpa-onnx with Moonshine Base | Very fast, but unreliable in noise |
+| **sherpa-onnx with Parakeet TDT 0.6B v2** | **The fewest mistakes** |
+
+sherpa-onnx is one package that can run many speech models. The last two rows were measured on the laptop with the same recordings: ten recordings of two computer voices, each played clean, with noise, very quietly, and with the voice made lower and higher. The noise in the tests was a steady hiss.
+
+| | Moonshine Base | Parakeet |
+| --- | --- | --- |
+| Wrong words, clean | 0% | 0% |
+| Wrong words, mild noise | 1.6% | 0% |
+| Wrong words, strong noise | 9.8% | 2.5% |
+| Wrong words, all six conditions | 29 of 732 | 4 of 732 |
+| Time for a sentence | 0.3 s | 1.0 s |
+| Memory while loaded | 360 MB | 950 MB |
+| Download | 111 MB | 482 MB |
+
+Parakeet costs more time and memory, but a misheard word costs more: you have to notice it and correct it. Two things keep the price low:
+
+- **The model loads while you speak.** The page asks for it as soon as you press the button.
+- **It does not stay.** After five minutes without speech, JARVIS removes it from memory.
+
+This is a small test with computer voices. Real voices, accents and rooms will give different numbers.
+
+**Two processor cores are enough.** With four, a sentence was no faster. While the chat model was writing at the same time, it took up to 11 seconds, probably because the two programs kept waiting for each other. With two, it took about 2 seconds.
+
+**Long recordings are read in pieces.** The model needs more memory the more it hears at once: 1.2 GB for 30 seconds, but 2.7 GB for 100. JARVIS cuts a long recording into pieces of at most 20 seconds, at the quietest moment, so that no word is split.
+
+### When you have finished speaking
+
+`microphone.js` measures how loud the sound is, about 16 times a second, and compares it with how loud the room is. After some speech, two quiet seconds end the recording. A click or a cough does not count as speech, and if nobody speaks at all, the microphone switches off after 12 seconds.
+
+The recording exists only in memory: first in the page, then for a moment in the server. Neither the recording nor the text is written to the log.
+
 ### Voices that stay on this computer
 
-Some browsers offer voices that send the text to a cloud service. `voice.js` only uses voices that the browser marks as local. Speech recognition is different: by default, a browser may send the recording to a cloud service. Recent versions of Chrome can do it on the computer after downloading a language pack. Phase 4 will compare that with other local tools, and the microphone stays off until then.
+Some browsers offer voices that send the text to a cloud service. `voice.js` only uses voices that the browser marks as local. It reads each sentence as soon as the model has finished writing it, so you do not wait for the whole reply.
 
 ### Safe by default
 

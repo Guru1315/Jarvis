@@ -71,7 +71,9 @@ class FakeOllama:
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
     # Never let a personal .env change the test results, or a test touch real conversations.
-    return Settings(_env_file=None, database=tmp_path / "jarvis.db")
+    return Settings(
+        _env_file=None, database=tmp_path / "jarvis.db", speech_model=tmp_path / "speech"
+    )
 
 
 @pytest.fixture

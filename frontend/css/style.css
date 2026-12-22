@@ -12,6 +12,7 @@
   --ice: #6fd3ff;
   --amber: #ffb95e;
   --red: #ff8080;
+  --green: #7be0a8;
   /* Follows what JARVIS is doing. See the [data-state] rules below. */
   --signal: var(--ice);
 
@@ -22,6 +23,7 @@
 
 [data-state="thinking"] { --signal: var(--amber); }
 [data-state="offline"] { --signal: var(--red); }
+[data-state="listening"], [data-state="understanding"] { --signal: var(--green); }
 [data-state="connecting"] { --signal: var(--muted); }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -195,12 +197,15 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: roun
 .composer textarea::placeholder { color: var(--muted); opacity: 1; }
 .composer-tools { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .375rem .5rem .5rem 1rem; }
 .composer-actions { display: flex; align-items: center; gap: .25rem; }
+#mic[data-state="starting"], #mic[data-state="understanding"] { color: var(--green); }
+#mic[data-state="listening"] { background: var(--green); color: #04121b; animation: listen 1.6s ease-out infinite; }
 .send { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: .625rem; background: var(--ice); color: #04121b; }
 .send svg { width: 1.25rem; height: 1.25rem; stroke-width: 2.25; }
 .send:hover { background: #9be1ff; }
 .send:disabled { background: var(--plate); color: var(--muted); cursor: default; }
 .composer.busy .send { background: var(--text); }
 .hint { margin: .5rem 0 0; text-align: center; font-size: .8125rem; color: var(--muted); }
+.hint.problem-hint { color: var(--red); }
 
 .alert { margin-bottom: .625rem; padding: .625rem .875rem; border: 1px solid color-mix(in srgb, var(--red) 45%, var(--line)); border-radius: .5rem; background: color-mix(in srgb, var(--red) 7%, var(--void)); font-size: .9375rem; }
 .alert span { display: block; color: var(--muted); }
@@ -235,6 +240,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: roun
 [data-state="writing"] .cells, [data-state="speaking"] .cells { opacity: .6; }
 [data-state="writing"] .orbit { animation: turn 9s linear infinite; }
 [data-state="speaking"] .light { animation: breathe .9s ease-in-out infinite; }
+[data-state="listening"] .cells { opacity: calc(.3 + .5 * var(--energy, 0)); transition: opacity .1s; }
+[data-state="understanding"] .cells { animation: charge .8s ease-in-out infinite alternate; }
 [data-state="offline"] .light, [data-state="connecting"] .light { opacity: .15; }
 [data-state="offline"] .cells { stroke-dasharray: 31 47; }
 
@@ -299,11 +306,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: roun
 }
 
 @media (max-width: 34rem) {
-  .hint { display: none; }
+  .hint:not(.important) { display: none; }
   .turn.user { max-width: 92%; }
 }
 
 @keyframes turn { to { rotate: 1turn; } }
+@keyframes listen { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 55%, transparent); } to { box-shadow: 0 0 0 .625rem transparent; } }
 @keyframes breathe { 50% { opacity: .85; scale: .94; } }
 @keyframes charge { to { opacity: .7; } }
 @keyframes scan { from { translate: -20% 0; } to { translate: 145% 0; } }

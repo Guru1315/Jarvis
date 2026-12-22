@@ -12,6 +12,9 @@ data/
 *.db-wal
 *.db-shm
 
+# The speech model: downloaded by scripts/get_speech_model.py
+/models/
+
 # Logs
 *.log
 logs/

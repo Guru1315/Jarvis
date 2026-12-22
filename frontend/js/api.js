@@ -74,6 +74,17 @@ export async function savePreferences(preferences) {
   return (await request("/api/preferences", withJson("PUT", preferences))).json();
 }
 
+/** Load the speech model, so that it is ready when you have finished speaking. */
+export async function prepareSpeech(signal) {
+  await request("/api/speech/prepare", { method: "POST", signal });
+}
+
+/** Turn a WAV recording into text. */
+export async function transcribe(recording, signal) {
+  const options = { method: "POST", headers: { "Content-Type": "audio/wav" }, body: recording, signal };
+  return (await (await request("/api/speech", options)).json()).text;
+}
+
 /** The state of Ollama and the model. "Not ready" is a normal answer here, not an error. */
 export async function getStatus() {
   try {

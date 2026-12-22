@@ -97,3 +97,7 @@ class ErrorResponse(BaseModel):
     """Every error from JARVIS has this shape."""
 
     error: ErrorDetail
+
+
+class SpeechText(BaseModel):
+    text: str = Field(description="What was said. Empty if nobody spoke.")

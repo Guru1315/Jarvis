@@ -67,3 +67,23 @@ class ConversationBusy(JarvisError):
 class MessageTooLong(JarvisError):
     status_code = 422
     code = "message_too_long"
+
+
+class SpeechNotInstalled(JarvisError):
+    status_code = 503
+    code = "speech_not_installed"
+
+
+class SpeechFailed(JarvisError):
+    status_code = 500
+    code = "speech_failed"
+
+
+class InvalidRecording(JarvisError):
+    status_code = 422
+    code = "invalid_recording"
+
+
+class RecordingTooLarge(JarvisError):
+    status_code = 413
+    code = "recording_too_large"

@@ -8,7 +8,9 @@ from backend.config.settings import Settings
 from backend.database.conversation_store import ConversationStore
 from backend.services.chat_service import ChatService
 from backend.services.memory import MemoryService
+from backend.services.note_keeper import NoteKeeper
 from backend.services.ollama_client import OllamaClient
+from backend.services.speech import SpeechRecognizer
 
 
 def _settings(request: Request) -> Settings:
@@ -31,8 +33,18 @@ def _chat_service(request: Request) -> ChatService:
     return request.app.state.chat_service
 
 
+def _notes(request: Request) -> NoteKeeper:
+    return request.app.state.notes
+
+
+def _speech(request: Request) -> SpeechRecognizer:
+    return request.app.state.speech
+
+
 SettingsDep = Annotated[Settings, Depends(_settings)]
 OllamaDep = Annotated[OllamaClient, Depends(_ollama)]
 StoreDep = Annotated[ConversationStore, Depends(_store)]
 MemoryDep = Annotated[MemoryService, Depends(_memory)]
 ChatServiceDep = Annotated[ChatService, Depends(_chat_service)]
+NotesDep = Annotated[NoteKeeper, Depends(_notes)]
+SpeechDep = Annotated[SpeechRecognizer, Depends(_speech)]
