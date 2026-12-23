@@ -179,6 +179,7 @@ JARVIS works without a graphics card, so replies take seconds rather than being 
 - When you return to a long conversation, the first reply starts late, because the model has to read it again. For a very long one that takes up to a minute.
 - A spoken sentence becomes text in one to two seconds. The first time after a break takes a little longer, while the speech model loads.
 - An answer from a document starts later than a normal reply, because the model first reads the passages. On battery power that took about 20 seconds, and the whole answer about 35.
+- Reading a dense 10-page document for its first summary took about 10 minutes on battery power. A second summary of it took less than a minute.
 - On battery power, laptops slow down and JARVIS does too.
 
 Turn on **Reason first** for hard questions. That added about a minute in testing.
@@ -248,6 +249,8 @@ node --test "tests/frontend/*.test.mjs"
 - There is no login. JARVIS only listens on your own computer, and should stay that way until Phase 7.
 - A 4B model makes mistakes. Check anything important.
 - It cannot browse the web, open files other than the PDFs you add, or perform actions yet.
+- Answers from documents can be wrong too. In a test with 20 questions, JARVIS answered 13 of the 14 that had an answer correctly, and said for the other 6 that it could not find one. Its mistake: it did not count a puppy as the "small dog" that a rental agreement allowed. Open **Check it in** when it matters.
+- Summaries of long documents are written from short notes. They leave out details and sometimes connect the wrong ones, so do not rely on their numbers.
 - For each question, JARVIS reads the few passages that fit best and not the whole document. It can miss something, above all when a question is about many places at once, such as "How often is the word safety used?". The search model is made for English.
 - JARVIS understands spoken English only, and can mishear names and numbers. It was tested with computer voices, with and without noise, but not yet with many real people and accents. Check the text before you send something important.
 - Reading aloud needs a browser that can use a voice installed on your computer. It was tested in Edge and Chrome on Windows, with English voices. If there is no such voice, the switch is turned off.

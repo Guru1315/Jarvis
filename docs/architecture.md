@@ -185,11 +185,11 @@ This is a small test with documents written for it. Your own documents will give
 
 Small models are good at using a passage and less good at saying where it was. In a first test, the model named a wrong page in one of six answers. A wrong page is worse than none, so the model is asked not to name any. When the answer is finished, `evidence.py` compares its words and numbers with the passages the model has read, and shows you the closest ones with their page.
 
-This is a comparison of words and not a proof. It shows you where to look.
+This is a comparison of words and not a proof. It shows you where to look. For 14 answers of the real model, the right passage was among those shown every time, but the comparison was adjusted with the same answers. When JARVIS says that it could not find something, it shows nothing.
 
 ### Reading a long document in parts
 
-A summary needs the whole document, and the model can read one or two pages at once. `overview.py` lets it read one part after the other and write short notes on each. It then writes the summary from the notes. If the notes of a very long document become too long themselves, JARVIS shortens them in the same way.
+A summary needs the whole document, and the model can read one or two pages at once. `overview.py` lets it read one part after the other and write short notes on each. It then writes the summary from the notes. If the notes of a very long document become too long themselves, JARVIS shortens them in the same way, but only until they fit. The first version shortened all of them, and the summary of a 10-page document then left out most of it.
 
 This is slow, so it is built to be interrupted. The notes are saved after each part, the page shows how far it is, and Stop loses only the part that was being read.
 
