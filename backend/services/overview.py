@@ -20,8 +20,8 @@ from backend.services.writer import Writer
 
 # Enough for about six short points.
 NOTES_TOKENS = 200
-# Each round makes the notes several times shorter, so even 500 pages need only two.
-MOST_ROUNDS = 4
+# Each round makes the notes several times shorter, so even 500 pages need only a few.
+MOST_ROUNDS = 6
 
 _DOCUMENT_WORDS = r"(?:document|pdf|file|paper|book|report|text)s?"
 _WANTS_ALL = re.compile(
@@ -94,22 +94,29 @@ class Overview:
             self._store.save_notes(document.id, notes, until, complete=False)
 
         for _ in range(MOST_ROUNDS):
-            if estimate_tokens(notes) <= self._settings.overview_tokens:
+            if estimate_tokens(notes) <= self._settings.document_notes_tokens:
                 break
             yield f"Putting the notes on {document.name} together"
             notes = await self._condense(document.name, notes, support)
         self._store.save_notes(document.id, notes, until, complete=True)
 
     async def _condense(self, name: str, notes: str, support: ThinkingSupport) -> str:
-        """The notes on a long document are too long themselves. Make notes on the notes."""
-        groups, group = [], ""
+        """The notes on a long document are too long themselves. Make notes on the notes.
+
+        Details get lost here, so it stops as soon as the rest fits.
+        """
+        groups = [""]
         for line in notes.splitlines():
-            if group and estimate_tokens(f"{group}\n{line}") > self._settings.overview_tokens:
-                groups.append(group)
-                group = ""
-            group = f"{group}\n{line}".strip()
-        shorter = [await self._write(part_request(name, text), support) for text in [*groups, group]]
-        return "\n".join(shorter)
+            longer = f"{groups[-1]}\n{line}".strip()
+            if groups[-1] and estimate_tokens(longer) > self._settings.overview_tokens // 2:
+                groups.append(line)
+            else:
+                groups[-1] = longer
+        for number, group in enumerate(groups):
+            groups[number] = await self._write(part_request(name, group), support)
+            if estimate_tokens("\n".join(groups)) <= self._settings.document_notes_tokens:
+                break
+        return "\n".join(groups)
 
     async def _write(self, request: str, support: ThinkingSupport) -> str:
         messages = [{"role": "user", "content": request}]

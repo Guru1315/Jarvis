@@ -22,7 +22,7 @@ from backend.models.schemas import ChatRequest
 from backend.services import background, pdf_reader
 from backend.services.document_search import combine, important_words
 from backend.services.evidence import find_evidence
-from backend.services.overview import asks_for_overview
+from backend.services.overview import MOST_ROUNDS, asks_for_overview
 from backend.services.passages import PASSAGE_BYTES, PASSAGE_WORDS, cut_into_passages
 from backend.services.tokens import estimate_tokens
 from tests.conftest import BASE_URL, answer, read_events
@@ -465,7 +465,24 @@ def test_notes_that_are_too_long_are_shortened(client, ollama):
     steps = [data["text"] for name, data in events if name == "progress"]
     assert steps[-1] == "Putting the notes on archive.pdf together"
     assert events[-1][0] == "done"  # It gives up after a few rounds instead of going on forever.
-    assert steps.count(steps[-1]) == 4
+    assert steps.count(steps[-1]) == MOST_ROUNDS
+
+
+def test_notes_are_shortened_no_more_than_needed(client, ollama, settings):
+    document_id = added(client, LONG, "archive.pdf")
+    lines = [f"- Fact number {n} is about shelf {n} in the archive." for n in range(130)]
+    store = DocumentStore(client.app.state.database, settings.search_model)
+    last = store.passages([document_id])[-1].id
+    store.save_notes(document_id, "\n".join(lines), last, complete=False)
+    assert estimate_tokens("\n".join(lines)) > settings.document_notes_tokens
+
+    summarise(client, [document_id])
+    notes = store.get(document_id).notes
+    assert estimate_tokens(notes) <= settings.document_notes_tokens
+    assert len(ollama.part_requests) == 1  # One group of notes was enough,
+    assert "Fact number 0 " not in notes
+    assert "Fact number 60 " in notes  # so the others are still complete.
+    assert "Fact number 129 " in notes
 
 
 def test_unfinished_last_note_is_left_out(client, ollama):

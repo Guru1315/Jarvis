@@ -80,6 +80,11 @@ class Settings(BaseSettings):
         return self.prompt_tokens(think=True) // 2
 
     @property
+    def document_notes_tokens(self) -> int:
+        """The most that notes on a document may use when the summary is written from them."""
+        return self.prompt_tokens(think=True) * 2 // 3
+
+    @property
     def notes_tokens(self) -> int:
         """The most that notes on a long conversation may use."""
         return min(200, self.prompt_tokens(think=True) // 8)
