@@ -87,3 +87,18 @@ class InvalidRecording(JarvisError):
 class RecordingTooLarge(JarvisError):
     status_code = 413
     code = "recording_too_large"
+
+
+class DocumentNotFound(JarvisError):
+    status_code = 404
+    code = "document_not_found"
+
+
+class InvalidDocument(JarvisError):
+    status_code = 422
+    code = "invalid_document"
+
+
+class DocumentTooLarge(JarvisError):
+    status_code = 413
+    code = "document_too_large"

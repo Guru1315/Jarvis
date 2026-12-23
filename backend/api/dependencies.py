@@ -6,9 +6,10 @@ from fastapi import Depends, Request
 
 from backend.config.settings import Settings
 from backend.database.conversation_store import ConversationStore
+from backend.services.background import BackgroundWork
 from backend.services.chat_service import ChatService
+from backend.services.documents import DocumentService
 from backend.services.memory import MemoryService
-from backend.services.note_keeper import NoteKeeper
 from backend.services.ollama_client import OllamaClient
 from backend.services.speech import SpeechRecognizer
 
@@ -33,8 +34,12 @@ def _chat_service(request: Request) -> ChatService:
     return request.app.state.chat_service
 
 
-def _notes(request: Request) -> NoteKeeper:
-    return request.app.state.notes
+def _background(request: Request) -> BackgroundWork:
+    return request.app.state.background
+
+
+def _documents(request: Request) -> DocumentService:
+    return request.app.state.documents
 
 
 def _speech(request: Request) -> SpeechRecognizer:
@@ -46,5 +51,6 @@ OllamaDep = Annotated[OllamaClient, Depends(_ollama)]
 StoreDep = Annotated[ConversationStore, Depends(_store)]
 MemoryDep = Annotated[MemoryService, Depends(_memory)]
 ChatServiceDep = Annotated[ChatService, Depends(_chat_service)]
-NotesDep = Annotated[NoteKeeper, Depends(_notes)]
+BackgroundDep = Annotated[BackgroundWork, Depends(_background)]
+DocumentsDep = Annotated[DocumentService, Depends(_documents)]
 SpeechDep = Annotated[SpeechRecognizer, Depends(_speech)]

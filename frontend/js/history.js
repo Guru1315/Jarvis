@@ -1,6 +1,6 @@
 // The list of conversations in the sidebar.
 
-import { element, icon } from "./dom.js";
+import { askToDelete, element, icon } from "./dom.js";
 
 const MOST_SHOWN = 200; // The server sends at most this many.
 
@@ -67,14 +67,11 @@ export class HistoryList {
       this.#askingAbout = null;
       this.#draw();
     };
-    const remove = element("button", { type: "button", className: "danger", textContent: "Delete" });
-    remove.addEventListener("click", () => {
+    const onDelete = () => {
       close();
       this.#onDelete(item.id);
-    });
-    const keep = element("button", { type: "button", className: "keep", textContent: "Keep" });
-    keep.addEventListener("click", close);
-    return element("li", {}, element("div", { className: "confirm" }, element("span", { textContent: "Delete for good?" }), remove, keep));
+    };
+    return element("li", {}, askToDelete("Delete for good?", { onDelete, onKeep: close }));
   }
 }
 

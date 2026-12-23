@@ -47,6 +47,59 @@ MIGRATIONS = (
         value TEXT NOT NULL
     ) STRICT;
     """,
+    """
+    CREATE TABLE documents (
+        id             INTEGER PRIMARY KEY AUTOINCREMENT,
+        name           TEXT NOT NULL,
+        pages          INTEGER NOT NULL,
+        fingerprint    TEXT NOT NULL UNIQUE,
+        added_at       TEXT NOT NULL,
+        search_model   TEXT NOT NULL,
+        notes          TEXT NOT NULL DEFAULT '',
+        notes_until    INTEGER NOT NULL DEFAULT 0,
+        notes_complete INTEGER NOT NULL DEFAULT 0
+    ) STRICT;
+
+    CREATE TABLE passages (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        document_id INTEGER NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
+        page        INTEGER NOT NULL,
+        text        TEXT NOT NULL,
+        vector      BLOB
+    ) STRICT;
+    CREATE INDEX passages_by_document ON passages (document_id, id);
+    CREATE INDEX passages_without_vector ON passages (id) WHERE vector IS NULL;
+
+    -- An index of every word, like the one at the back of a book. 'porter' makes "days" also
+    -- find "day". The categories keep the vowel signs of Tamil and Hindi inside their words.
+    CREATE VIRTUAL TABLE passage_words USING fts5(
+        text, content = 'passages', content_rowid = 'id',
+        tokenize = "porter unicode61 remove_diacritics 2 categories 'L* N* Co Mn Mc'"
+    );
+    CREATE TRIGGER passage_added AFTER INSERT ON passages BEGIN
+        INSERT INTO passage_words (rowid, text) VALUES (new.id, new.text);
+    END;
+    CREATE TRIGGER passage_deleted AFTER DELETE ON passages BEGIN
+        INSERT INTO passage_words (passage_words, rowid, text)
+        VALUES ('delete', old.id, old.text);
+    END;
+
+    -- The documents that a conversation is about.
+    CREATE TABLE conversation_documents (
+        conversation_id TEXT NOT NULL REFERENCES conversations (id) ON DELETE CASCADE,
+        document_id     INTEGER NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
+        PRIMARY KEY (conversation_id, document_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX conversations_by_document ON conversation_documents (document_id);
+
+    -- The passages that say the same as a reply, so that you can check it.
+    CREATE TABLE sources (
+        message_id INTEGER NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
+        passage_id INTEGER NOT NULL REFERENCES passages (id) ON DELETE CASCADE,
+        PRIMARY KEY (message_id, passage_id)
+    ) STRICT, WITHOUT ROWID;
+    CREATE INDEX sources_by_passage ON sources (passage_id);
+    """,
 )
 
 

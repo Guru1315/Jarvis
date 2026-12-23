@@ -29,7 +29,8 @@ async def ollama_health(
     model = settings.model
     try:
         version = await ollama.version()
-        installed = _with_tag(model) in await ollama.installed_models()
+        all_installed = await ollama.installed_models()
+        installed = _with_tag(model) in all_installed
         loaded = _with_tag(model) in await ollama.loaded_models()
     except JarvisError as error:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
@@ -37,6 +38,7 @@ async def ollama_health(
             status="unavailable",
             ollama_url=ollama.base_url,
             model=model,
+            search_model=settings.search_model,
             message=error.message,
             hint=error.hint,
         )
@@ -50,6 +52,8 @@ async def ollama_health(
         model=model,
         model_installed=installed,
         model_loaded=loaded,
+        search_model=settings.search_model,
+        search_model_installed=_with_tag(settings.search_model) in all_installed,
         message=(
             f"Ollama is running and '{model}' is ready."
             if installed

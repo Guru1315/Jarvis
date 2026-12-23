@@ -66,6 +66,21 @@ export async function deleteMemory(id) {
   await request(`/api/memories/${id}`, { method: "DELETE" });
 }
 
+export async function listDocuments() {
+  return (await request("/api/documents")).json();
+}
+
+/** Add a PDF. The server keeps its text and not the file. */
+export async function addDocument(file) {
+  // A header can only hold simple letters, so the name is encoded.
+  const headers = { "Content-Type": "application/pdf", "X-File-Name": encodeURIComponent(file.name) };
+  return (await request("/api/documents", { method: "POST", headers, body: file })).json();
+}
+
+export async function deleteDocument(id) {
+  await request(`/api/documents/${id}`, { method: "DELETE" });
+}
+
 export async function getPreferences() {
   return (await request("/api/preferences")).json();
 }

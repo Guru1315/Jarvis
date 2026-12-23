@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Literal
 
+from backend.models.document import Passage
+
 TITLE_LENGTH = 60
 
 
@@ -18,6 +20,8 @@ class Message:
     created_at: datetime = field(default_factory=_now)
     # True for a reply that was stopped before it was finished.
     stopped: bool = False
+    # The passages from documents that say the same as this reply.
+    sources: tuple[Passage, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -39,6 +43,8 @@ class Conversation:
     context_start: int = 0
     # JARVIS's own notes on the messages before context_start.
     notes: str = ""
+    # The documents this conversation is about.
+    document_ids: list[int] = field(default_factory=list)
 
     @property
     def title(self) -> str:

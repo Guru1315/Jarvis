@@ -6,7 +6,6 @@ messages. That takes a minute or two on a CPU, so it happens in the background a
 while you read. A new message always goes first: it stops the notes at once.
 """
 
-import asyncio
 import logging
 import time
 from contextlib import aclosing
@@ -14,7 +13,6 @@ from contextlib import aclosing
 from backend.config.prompts import NOTES_REQUEST
 from backend.config.settings import Settings
 from backend.database.conversation_store import ConversationStore
-from backend.errors import JarvisError
 from backend.services.context import ContextBuilder, first_visible_message
 from backend.services.writer import Writer
 
@@ -36,30 +34,13 @@ class NoteKeeper:
         self._store = store
         self._context = context
         self._writer = writer
-        self._task: asyncio.Task[None] | None = None
 
-    def start(self, conversation_id: str) -> None:
-        """Take notes in the background if this conversation needs them."""
-        self._task = asyncio.create_task(self._run(conversation_id))
-
-    async def stop(self) -> None:
-        task, self._task = self._task, None
-        if task and not task.done():
-            task.cancel()
-            await asyncio.wait([task])
-
-    async def _run(self, conversation_id: str) -> None:
-        try:
-            await self._take_notes(conversation_id)
-        except JarvisError as error:
-            # Not worth disturbing anyone. The next reply is a new chance.
-            logger.warning("Could not take notes: %s", type(error).__name__)
-        except Exception:
-            logger.exception("Unexpected error while taking notes")
-
-    async def _take_notes(self, conversation_id: str) -> None:
+    async def take_notes(self, conversation_id: str) -> None:
+        """Take notes if this conversation needs them."""
         conversation = self._store.get(conversation_id)
         room = self._context.room_for_history(conversation.notes, NOTES_REQUEST, think=True)
+        if conversation.document_ids:
+            room -= self._settings.passage_tokens  # The next question brings passages with it.
         new_start = first_visible_message(
             conversation.messages, conversation.context_start, int(room * START_WHEN_FULL)
         )

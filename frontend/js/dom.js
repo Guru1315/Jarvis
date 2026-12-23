@@ -7,6 +7,15 @@ export function element(tag, properties = {}, ...children) {
   return node;
 }
 
+/** The question that replaces a row before something is deleted for good. */
+export function askToDelete(text, { onDelete, onKeep }) {
+  const remove = element("button", { type: "button", className: "danger", textContent: "Delete" });
+  remove.addEventListener("click", onDelete);
+  const keep = element("button", { type: "button", className: "keep", textContent: "Keep" });
+  keep.addEventListener("click", onKeep);
+  return element("div", { className: "confirm" }, element("span", { textContent: text }), remove, keep);
+}
+
 export function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const use = document.createElementNS("http://www.w3.org/2000/svg", "use");

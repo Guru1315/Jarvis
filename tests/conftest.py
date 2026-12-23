@@ -1,6 +1,7 @@
 """A pretend Ollama that speaks the real HTTP protocol, so tests are fast and repeatable."""
 
 import json
+import math
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
@@ -24,9 +25,19 @@ def answer(*pieces: str, thinking: tuple[str, ...] = (), done_reason: str = "sto
     return [*lines, done | {"prompt_eval_count": 20, "eval_count": count}]
 
 
+# The pretend search model knows only these topics. Each one has its own place in the vector.
+TOPICS = (("holiday", "leave", "vacation"), ("rent", "price"), ("dog", "puppy"), ("fire", "alarm"))
+
+
+def meaning(text: str) -> list[float]:
+    vector = [float(any(word in text.lower() for word in topic)) for topic in TOPICS] + [0.1]
+    length = math.hypot(*vector)
+    return [number / length for number in vector]
+
+
 class FakeOllama:
     def __init__(self) -> None:
-        self.installed = ["qwen3:4b"]
+        self.installed = ["qwen3:4b", "snowflake-arctic-embed:s"]
         self.loaded: list[str] = []
         # qwen3:4b reports that it always thinks.
         self.model_details: dict = {"thinking": {"values": [True], "default": True}}
@@ -35,6 +46,12 @@ class FakeOllama:
         # JARVIS's requests to itself for notes are kept apart from the real messages.
         self.notes_reply = answer("- The user likes tea")
         self.notes_requests: list[dict] = []
+        # After taking notes, JARVIS lets the model read the shorter conversation once.
+        self.warm_ups: list[dict] = []
+        # For documents: the texts to turn into vectors, and the parts to take notes on.
+        self.embed_requests: list[dict] = []
+        self.part_requests: list[dict] = []
+        self.part_reply: list = []
         self.connect_error: Exception | None = None
 
     async def handle(self, request: httpx2.Request) -> httpx2.Response:
@@ -52,7 +69,17 @@ class FakeOllama:
             return httpx2.Response(404, json={"error": f"model '{body['model']}' not found"})
         if path == "/api/show":
             return httpx2.Response(200, json=self.model_details)
+        if path == "/api/embed":
+            self.embed_requests.append(body)
+            return httpx2.Response(200, json={"embeddings": [meaning(t) for t in body["input"]]})
         assert path == "/api/chat"
+        if body["options"]["num_predict"] == 1:
+            self.warm_ups.append(body)
+            return httpx2.Response(200, content=self._stream(answer("Hi")))
+        if any(m["content"].startswith("This is a part of the document") for m in body["messages"]):
+            self.part_requests.append(body)
+            lines = answer(f"- Note {len(self.part_requests)}")
+            return httpx2.Response(200, content=self._stream(self.part_reply or lines))
         if any(message["content"] == NOTES_REQUEST for message in body["messages"]):
             self.notes_requests.append(body)
             return httpx2.Response(200, content=self._stream(self.notes_reply))

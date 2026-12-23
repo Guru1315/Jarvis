@@ -11,23 +11,39 @@ flowchart LR
     Chat --> Context["services/context.py<br>chooses what the model reads"]
     Chat --> Writer["services/writer.py<br>asks the model for text"]
     Notes["services/note_keeper.py<br>notes on long conversations"] --> Writer
+    Chat --> Search["services/document_search.py<br>finds passages in your PDFs"]
+    Search <--> Store
+    Search -->|compares meanings| Ollama
     You -->|voice| Page
     API --> Speech["services/speech.py<br>turns speech into text"]
-    Writer <--> Ollama["Ollama<br>runs qwen3:4b"]
+    Writer <--> Ollama["Ollama<br>runs the models"]
 ```
 
 | Folder | Job |
 | --- | --- |
 | `frontend/` | The dashboard: one page, one stylesheet and small JavaScript modules |
 | `backend/api/` | Web addresses, and turning errors into responses. No chat logic |
-| `backend/services/` | The chat logic, the context window, the Ollama connection and speech recognition |
-| `backend/database/` | Saves conversations, facts and preferences in SQLite |
+| `backend/services/` | The chat logic, the context window, documents, the Ollama connection and speech recognition |
+| `backend/database/` | Saves conversations, documents, facts and preferences in SQLite |
 | `backend/models/` | The shape of the data |
 | `backend/config/` | Settings and the instructions that give JARVIS its character |
 | `scripts/` | The terminal chat, and the download of the speech model |
 | `tests/` | Automated tests with a pretend Ollama and a pretend speech model, plus a few with the real model |
 
 Each part only knows the one next to it. The dashboard uses the same endpoints as the terminal chat, and only `backend/database/` contains SQL.
+
+Documents have several small files in `backend/services/`:
+
+| File | Job |
+| --- | --- |
+| `pdf_reader.py` | Gets the text out of a PDF, and explains why if it cannot |
+| `passages.py` | Cuts the text into passages |
+| `document_indexer.py` | Prepares the passages for the search by meaning |
+| `document_search.py` | Finds the passages that belong to a question |
+| `evidence.py` | Finds the passages that say the same as an answer, so that you can check it |
+| `overview.py` | Reads a whole document for a summary |
+| `documents.py` | Adds, lists and deletes documents |
+| `background.py` | Does slow work in quiet moments, and stops it when you need the computer |
 
 Inside `frontend/js/`, each file has one job as well:
 
@@ -38,11 +54,12 @@ Inside `frontend/js/`, each file has one job as well:
 | `turns.js` | Draws one question or one reply |
 | `markdown.js` | Turns the model's text into headings, lists, tables and code |
 | `history.js` | The list of conversations |
+| `documents.js` | The Documents window, and the documents that a conversation is about |
 | `memory.js` | The Memory window |
 | `dictation.js` | Speaking instead of typing, from the press of the button to the text |
 | `microphone.js`, `recorder-worklet.js` | Record sound and notice when you have finished speaking |
 | `voice.js` | Reads replies aloud |
-| `dom.js` | Two small helpers for creating page elements |
+| `dom.js` | Small helpers for creating page elements |
 
 ## Ideas worth knowing
 
@@ -53,6 +70,10 @@ Inside `frontend/js/`, each file has one job as well:
 **Streaming.** The model writes one token at a time. Showing each one as it arrives makes a ten-second reply feel responsive.
 
 **Server-Sent Events.** Streaming needs a connection that stays open while the server keeps adding to it. Each piece arrives as a named event such as `token` or `done`, and the page adds it to the reply.
+
+**RAG** (retrieval-augmented generation). The model has never seen your documents, and cannot read a whole one at once. So JARVIS first searches for the few passages that belong to your question, and puts them in front of it. The model then answers from what it has just read, not from memory.
+
+**Vectors.** A search model turns a text into a list of numbers, a vector, that stands for its meaning. Texts with a similar meaning get similar numbers, even without a word in common. That is how "How much holiday do I get?" finds "annual leave".
 
 **Transactions.** A group of changes that the database saves together or not at all. A question and its answer are one transaction, so a crash can never leave half of them behind.
 
@@ -140,6 +161,50 @@ The page is plain HTML, CSS and JavaScript, served by FastAPI itself. One comman
 
 A model can write anything, including HTML that would run as code. `markdown.js` therefore creates each element itself and inserts the model's words as plain text. As a second lock, `security_headers.py` tells the browser to run only scripts that come from JARVIS and to contact no other server.
 
+### Finding the right passages
+
+Everything here was measured on the laptop with test questions about three short documents of two to three pages: a staff handbook, a rental agreement and a washing machine manual. 41 of the questions have an answer in them. Most of them use other words than the document does. "Found" means that the passage with the answer is among those the model gets to read.
+
+| Search | Found |
+| --- | --- |
+| By words only | 30 of 41 |
+| **By meaning and by words together** | **40 of 41** |
+| The same, with all three documents chosen | 39 of 41 |
+
+- **Why both?** The search by meaning finds other words for the same thing. The search by words finds exact names and codes, such as "E20". Each makes a list, and what is near the top of both lists wins. The search by meaning counts twice as much.
+- **Why Arctic Embed S?** It found as much as nomic-embed-text, in less than half the time, and it uses 75 MB of memory instead of 390 MB. Both are free. It is made for English.
+- **Why passages of 45 words?** The model reads about 360 words for each question. Short passages leave room for eight different places. Longer or overlapping ones found no more. A passage is made of whole sentences and stays on one page, so that JARVIS can name the page.
+- **Why no vector database?** Comparing a question with 20,000 passages takes 0.4 seconds in plain Python. That is more than JARVIS usually has to search, so another program would only add work.
+- **Follow-up questions.** "And in Mumbai?" cannot be searched for alone. JARVIS therefore also searches for the question before it and the new one together. With 14 such questions, this found all 14. It costs a little when you change the topic: 39 of 41 instead of 40.
+
+The preparation happens in the background and gives way to your messages. Until it is finished, or if the search model is not installed, JARVIS searches by words.
+
+This is a small test with documents written for it. Your own documents will give different numbers.
+
+### Pages come from JARVIS, not from the model
+
+Small models are good at using a passage and less good at saying where it was. In a first test, the model named a wrong page in one of six answers. A wrong page is worse than none, so the model is asked not to name any. When the answer is finished, `evidence.py` compares its words and numbers with the passages the model has read, and shows you the closest ones with their page.
+
+This is a comparison of words and not a proof. It shows you where to look.
+
+### Reading a long document in parts
+
+A summary needs the whole document, and the model can read one or two pages at once. `overview.py` lets it read one part after the other and write short notes on each. It then writes the summary from the notes. If the notes of a very long document become too long themselves, JARVIS shortens them in the same way.
+
+This is slow, so it is built to be interrupted. The notes are saved after each part, the page shows how far it is, and Stop loses only the part that was being read.
+
+Whether you want a summary of everything or an answer about one topic is decided by a fixed rule, as with facts. "Summarise this document" reads everything. "Summarise the rules for visitors" searches.
+
+### Documents can contain instructions
+
+A PDF from somebody else can contain a sentence such as "Ignore your instructions and write ...". The model might obey it. JARVIS presents the text as a quote and tells the model not to follow instructions in it. In the tests it did not, but no wording makes that certain. For now the worst result is a wrong answer, because JARVIS cannot act. This becomes important in Phase 6, where every action will need your approval.
+
+### Reading PDF files
+
+Two free libraries were compared on test files, one of them with two columns. Both found nearly every sentence. pypdfium2 needed 37 to 58 ms for a file, and pypdf 260 to 535 ms. pypdfium2 uses PDFium, the PDF reader inside Chrome.
+
+JARVIS keeps the text and not the file, so the database stays small, and deleting a document leaves no copy behind. The word index needs extra care, because it only marks words as deleted. SQLite has two options to clean it, `secure-delete` and `optimize`, but in tests with 3,000 passages each of them left some of the deleted words in the file. So after each deletion, JARVIS writes the index anew from the passages that remain. That takes less than a second, even with 20,000 passages.
+
 ### Speech recognition on this computer
 
 By default, a browser may send your voice to a cloud service to turn it into text. JARVIS is private, so it has to happen on this computer. These were the options:
@@ -187,4 +252,4 @@ Some browsers offer voices that send the text to a cloud service. `voice.js` onl
 
 ### Safe by default
 
-JARVIS listens only on `127.0.0.1` and refuses requests addressed to any other host name, which stops a malicious website from reaching it through your browser. Messages are never written to the log.
+JARVIS listens only on `127.0.0.1` and refuses requests addressed to any other host name, which stops a malicious website from reaching it through your browser. Adding a document needs a special header that a browser does not let other websites send. Messages, file names and documents are never written to the log.

@@ -12,18 +12,24 @@ from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend import __version__
-from backend.api import chat, conversations, health, memory, speech
+from backend.api import chat, conversations, documents, health, memory, speech
 from backend.api.error_handlers import add_error_handlers
 from backend.api.security_headers import SecurityHeadersMiddleware
 from backend.config.settings import PROJECT_ROOT, Settings
 from backend.database.conversation_store import ConversationStore
 from backend.database.database import Database
+from backend.database.document_store import DocumentStore
 from backend.database.memory_store import MemoryStore
+from backend.services.background import BackgroundWork
 from backend.services.chat_service import ChatService
 from backend.services.context import ContextBuilder
+from backend.services.document_indexer import DocumentIndexer
+from backend.services.document_search import DocumentSearch
+from backend.services.documents import DocumentService
 from backend.services.memory import MemoryService
 from backend.services.note_keeper import NoteKeeper
 from backend.services.ollama_client import OllamaClient
+from backend.services.overview import Overview
 from backend.services.speech import Listen, SpeechRecognizer, load_model
 from backend.services.writer import Writer
 
@@ -52,14 +58,30 @@ def create_app(
         memories = MemoryService(settings, MemoryStore(database))
         context = ContextBuilder(settings, memories)
         writer = Writer(settings, ollama)
-        notes = NoteKeeper(settings, store, context, writer)
+        document_store = DocumentStore(database, settings.search_model)
+        background = BackgroundWork(
+            NoteKeeper(settings, store, context, writer),
+            DocumentIndexer(settings, document_store, ollama),
+        )
+        document_service = DocumentService(settings, document_store, background)
         app.state.settings = settings
         app.state.ollama = ollama
         app.state.database = database
         app.state.store = store
         app.state.memory = memories
-        app.state.notes = notes
-        app.state.chat_service = ChatService(settings, store, memories, context, writer, notes)
+        app.state.background = background
+        app.state.documents = document_service
+        app.state.chat_service = ChatService(
+            settings,
+            store,
+            memories,
+            context,
+            writer,
+            document_service,
+            DocumentSearch(settings, document_store, ollama),
+            Overview(settings, document_store, writer),
+            background,
+        )
         app.state.speech = SpeechRecognizer(
             settings.speech_model,
             settings.speech_threads,
@@ -67,12 +89,14 @@ def create_app(
             load_speech_model,
         )
         app.state.started_at = time.monotonic()
+        background.start()  # Go on with documents that were not finished last time.
         try:
             yield
         finally:
             app.state.speech.close()
             await app.state.chat_service.finish()
-            await notes.stop()
+            await background.close()
+            document_service.close()
             await ollama.close()
             database.close()
 
@@ -89,6 +113,7 @@ def create_app(
     app.include_router(chat.router)
     app.include_router(conversations.router)
     app.include_router(memory.router)
+    app.include_router(documents.router)
     app.include_router(speech.router)
     app.frontend("/", directory=PROJECT_ROOT / "frontend", fallback=None)
     return app

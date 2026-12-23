@@ -2,10 +2,10 @@
 
 from fastapi import APIRouter, Request, status
 
-from backend.api.dependencies import NotesDep, SpeechDep
+from backend.api.dependencies import BackgroundDep, SpeechDep
 from backend.errors import RecordingTooLarge
 from backend.models.schemas import ErrorResponse, SpeechText
-from backend.services.speech import MAX_RECORDING_BYTES
+from backend.services.speech import MAX_RECORDING_BYTES, MAX_SECONDS
 
 router = APIRouter(prefix="/api/speech", tags=["speech"])
 
@@ -13,9 +13,10 @@ _NOT_INSTALLED = {503: {"model": ErrorResponse, "description": "The speech model
 
 
 @router.post("/prepare", status_code=status.HTTP_204_NO_CONTENT, responses=_NOT_INSTALLED)
-async def prepare(speech: SpeechDep, notes: NotesDep) -> None:
+async def prepare(speech: SpeechDep, background: BackgroundDep) -> None:
     """Load the speech model. The page calls this when you start to speak."""
-    await notes.stop()  # A message is on its way, and the processor is needed for it.
+    # A message is on its way, and the processor is needed for it.
+    await background.step_aside(MAX_SECONDS)
     await speech.prepare()
 
 

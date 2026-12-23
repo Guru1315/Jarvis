@@ -22,6 +22,8 @@
     <symbol id="icon-memory" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-4-5 4z"/></symbol>
     <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></symbol>
     <symbol id="icon-mic" viewBox="0 0 24 24"><rect x="9.5" y="4" width="5" height="10" rx="2.5"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V20"/></symbol>
+    <symbol id="icon-document" viewBox="0 0 24 24"><path d="M7 4h7l4 4v12H7zM14 4v4h4M10 12.5h5M10 16h5"/></symbol>
+    <symbol id="icon-attach" viewBox="0 0 24 24"><path d="M18 11.5l-6.2 6.2a4 4 0 0 1-5.7-5.7l6.6-6.6a2.7 2.7 0 0 1 3.8 3.8l-6.4 6.4a1.3 1.3 0 0 1-1.9-1.9l5.7-5.7"/></symbol>
   </svg>
 
   <header class="topbar">
@@ -43,7 +45,10 @@
     <h2 class="label">History</h2>
     <input class="field" id="search" type="search" placeholder="Search conversations" aria-label="Search conversations" autocomplete="off" hidden>
     <ul class="history" id="history"></ul>
-    <button class="memory-open" id="memory-open" type="button" aria-haspopup="dialog">
+    <button class="sidebar-link" id="documents-open" type="button" aria-haspopup="dialog">
+      <svg aria-hidden="true"><use href="#icon-document"/></svg>Documents
+    </button>
+    <button class="sidebar-link" id="memory-open" type="button" aria-haspopup="dialog">
       <svg aria-hidden="true"><use href="#icon-memory"/></svg>Memory
     </button>
     <p class="note">Everything is saved on this computer only.</p>
@@ -58,6 +63,7 @@
           <button type="button">Explain how the internet works, simply</button>
           <button type="button">Help me plan a productive day</button>
           <button type="button">Write a Python function that finds duplicates in a list</button>
+          <button type="button" id="suggest-document" aria-haspopup="dialog">Add a PDF and ask about it</button>
         </div>
       </section>
       <div class="log" id="log" role="log" aria-label="Conversation" aria-live="off"></div>
@@ -66,12 +72,16 @@
     <form class="composer" id="composer">
       <div class="alert" id="alert" role="alert" hidden></div>
       <div class="composer-box">
+        <ul class="chips" id="chips" aria-label="Documents for this conversation" hidden></ul>
         <textarea id="message" rows="1" placeholder="Message JARVIS" aria-label="Message JARVIS" autocomplete="off"></textarea>
         <div class="composer-tools">
           <label class="switch" title="JARVIS reasons before it answers. Better for hard questions, but about a minute slower.">
             <input type="checkbox" role="switch" id="think"><span class="track" aria-hidden="true"></span>Reason first
           </label>
           <span class="composer-actions">
+            <button class="icon-button" id="attach" type="button" aria-label="Documents" title="Documents" aria-haspopup="dialog">
+              <svg aria-hidden="true"><use href="#icon-attach"/></svg>
+            </button>
             <button class="icon-button" id="mic" type="button" data-state="off" aria-label="Speak" title="Speak">
               <svg aria-hidden="true"><use href="#icon-mic"/></svg>
             </button>
@@ -124,7 +134,24 @@
     <p class="note">Otherwise you can check the text first.</p>
   </aside>
 
-  <dialog class="memory" id="memory" closedby="any" aria-labelledby="memory-title">
+  <dialog class="window" id="documents" closedby="any" aria-labelledby="documents-title">
+    <header>
+      <h2 id="documents-title">Documents</h2>
+      <button class="icon-button" id="documents-close" type="button" aria-label="Close">
+        <svg aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </header>
+    <p class="note">JARVIS answers from the documents you tick. It keeps their text, on this computer only, and not the files.</p>
+    <ul class="documents" id="documents-list"></ul>
+    <label class="add-file">
+      <input type="file" id="documents-file" accept="application/pdf,.pdf" multiple>
+      <svg aria-hidden="true"><use href="#icon-plus"/></svg>Add PDF files
+    </label>
+    <p class="note" id="documents-note" hidden></p>
+    <p class="window-status" id="documents-status" role="status"></p>
+  </dialog>
+
+  <dialog class="window" id="memory" closedby="any" aria-labelledby="memory-title">
     <header>
       <h2 id="memory-title">Memory</h2>
       <button class="icon-button" id="memory-close" type="button" aria-label="Close">
@@ -133,24 +160,24 @@
     </header>
     <p class="note">JARVIS uses this in every conversation. It is saved on this computer only.</p>
 
-    <label class="memory-label" for="memory-name">What should JARVIS call you?</label>
+    <label class="window-label" for="memory-name">What should JARVIS call you?</label>
     <input class="field" id="memory-name" type="text" maxlength="60" autocomplete="off">
 
     <fieldset class="choices">
-      <legend class="memory-label">Reply length</legend>
+      <legend class="window-label">Reply length</legend>
       <label><input type="radio" name="reply-length" value="short">Short</label>
       <label><input type="radio" name="reply-length" value="normal" checked>Normal</label>
       <label><input type="radio" name="reply-length" value="detailed">Detailed</label>
     </fieldset>
 
-    <h3 class="memory-label">Things to remember</h3>
+    <h3 class="window-label">Things to remember</h3>
     <ul class="facts" id="memory-facts"></ul>
     <form class="memory-form" id="memory-form">
       <input class="field" id="memory-fact" type="text" maxlength="300" placeholder="For example: I am vegetarian" aria-label="New fact to remember" autocomplete="off">
       <button type="submit">Add</button>
     </form>
     <p class="note">You can also start any message with “Remember that”.</p>
-    <p class="memory-status" id="memory-status" role="status"></p>
+    <p class="window-status" id="memory-status" role="status"></p>
   </dialog>
 
   <noscript>JARVIS needs JavaScript to run.</noscript>

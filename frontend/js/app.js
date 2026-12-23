@@ -2,6 +2,7 @@
 
 import * as api from "./api.js";
 import { Dictation } from "./dictation.js";
+import { DocumentsPanel } from "./documents.js";
 import { HistoryList } from "./history.js";
 import { renderMarkdown } from "./markdown.js";
 import { MemoryPanel } from "./memory.js";
@@ -14,6 +15,7 @@ const STATUS_EVERY_MS = 20_000;
 const SEARCH_AFTER_MS = 200;
 const CONTINUE = "Please continue from where you stopped.";
 const USUAL_HINT = $("hint").textContent;
+const USUAL_PLACEHOLDER = $("message").placeholder;
 
 const page = {
   log: $("log"), scroll: $("log-scroll"), welcome: $("welcome"), alert: $("alert"),
@@ -67,6 +69,7 @@ async function checkStatus() {
   const ready = status.status === "ok";
   $("stat-model").textContent = status.model ?? "–";
   showModelLoaded();
+  documents.showSearchModel(status);
   // Without JARVIS there is no way to know whether Ollama runs.
   $("stat-ollama").textContent = status.ollama_version ?? (status.status === "server_offline" ? "–" : "Not running");
   // A message that just failed already shows the same problem.
@@ -173,10 +176,14 @@ function addTurn(node) {
   page.log.append(node);
 }
 
+let latestChoice = 0; // A conversation that loads slowly must not replace what you chose after it.
+
 function startNewConversation() {
   if (refuseWhileWriting()) return;
+  latestChoice += 1;
   setConversation(null);
   clearLog();
+  documents.select([]);
   closePanels();
   refreshHistory();
   page.message.focus();
@@ -185,11 +192,13 @@ function startNewConversation() {
 async function openConversation(id) {
   if (refuseWhileWriting()) return;
   closePanels();
+  const choice = ++latestChoice;
   try {
     const conversation = await api.getConversation(id);
-    if (writing) return; // A message was sent while this was loading.
+    if (writing || choice !== latestChoice) return; // You did something else while this was loading.
     clearLog();
     setConversation(id);
+    documents.select(conversation.document_ids);
     for (const [index, message] of conversation.messages.entries()) {
       if (index > 0 && index === conversation.context_start) addTurn(notesLine(conversation.notes));
       if (message.role === "user") {
@@ -202,7 +211,7 @@ async function openConversation(id) {
     }
     page.scroll.scrollTop = page.scroll.scrollHeight;
   } catch (error) {
-    if (error.code === "conversation_not_found") setConversation(null);
+    if (error.code === "conversation_not_found" && choice === latestChoice) setConversation(null);
   }
   refreshHistory();
 }
@@ -221,6 +230,23 @@ async function removeConversation(id) {
 function refuseWhileWriting() {
   if (writing) setState(document.body.dataset.state, "Still answering. Stop the reply first.");
   return Boolean(writing);
+}
+
+// --- Documents -----------------------------------------------------------------------
+
+const documents = new DocumentsPanel({
+  onChange(chosen) {
+    if (chosen.length === 0) page.message.placeholder = USUAL_PLACEHOLDER;
+    else page.message.placeholder = `Ask about ${chosen.length === 1 ? chosen[0].name : `${chosen.length} documents`}`;
+  },
+  onSummarise(name) {
+    if (!refuseWhileWriting()) send(`Summarise ${name}`);
+  },
+});
+
+function openDocuments() {
+  closePanels();
+  documents.open();
 }
 
 function closePanels() {
@@ -243,6 +269,7 @@ async function send(text) {
   const question = userTurn(text);
   const reply = new ReplyTurn();
   let savedMemory = null;
+  let readSome = false; // Notes on a long document are kept, even if you stop.
   addTurn(question);
   addTurn(reply.node);
   speaker.begin(reply.node);
@@ -262,7 +289,9 @@ async function send(text) {
   };
 
   try {
-    const body = { message: text, conversation_id: conversationId, think: page.think.checked };
+    const body = {
+      message: text, conversation_id: conversationId, think: page.think.checked, document_ids: documents.selected,
+    };
     for await (const { name, data } of api.streamChat(body, controller.signal)) {
       if (name === "start") {
         setConversation(data.conversation_id);
@@ -276,7 +305,11 @@ async function send(text) {
         status.model_loaded = true; // It is answering, so it must be in memory by now.
         showModelLoaded();
       }
-      if (name === "thinking") {
+      if (name === "progress") {
+        readSome = true;
+        reply.wait(data.text);
+        setState("reading", "Reading the whole document once. You can stop and go on later.");
+      } else if (name === "thinking") {
         if (document.body.dataset.state !== "thinking") setState("thinking", "Working it out before answering.");
         pulse();
         keepingScroll(() => reply.addReasoning(data.text));
@@ -291,7 +324,7 @@ async function send(text) {
     }
     if (page.speak.checked) speaker.follow(readableText(reply), { finished: true });
   } catch (error) {
-    keepingScroll(() => showInterrupted(error, { controller, question, reply, retry }));
+    keepingScroll(() => showInterrupted(error, { controller, question, reply, retry, readSome }));
   } finally {
     writing = null;
     if (savedMemory) keepingScroll(() => showSavedMemory(reply, savedMemory));
@@ -302,8 +335,9 @@ async function send(text) {
   }
 }
 
-function showFinished(reply, { reply: answer, truncated, stats }) {
+function showFinished(reply, { reply: answer, truncated, stats, sources }) {
   reply.finish(answer);
+  reply.addSources(sources);
   $("stat-first").textContent = `${stats.first_token_seconds.toFixed(1)} s`;
   $("stat-reply").textContent = `${stats.seconds.toFixed(1)} s`;
   if (truncated) {
@@ -317,7 +351,7 @@ function showFinished(reply, { reply: answer, truncated, stats }) {
   replyButtons(reply);
 }
 
-function showInterrupted(error, { controller, question, reply, retry }) {
+function showInterrupted(error, { controller, question, reply, retry, readSome }) {
   speaker.stop();
   if (controller.signal.aborted) {
     reply.finish();
@@ -326,8 +360,12 @@ function showInterrupted(error, { controller, question, reply, retry }) {
       replyButtons(reply);
     } else {
       question.classList.add("unsent");
-      reply.addNote("Stopped before the answer began, so this message was not kept.");
-      reply.addButton("Ask again", retry);
+      reply.addNote(
+        readSome
+          ? "Stopped. JARVIS keeps its notes on what it has read so far."
+          : "Stopped before the answer began, so this message was not kept.",
+      );
+      reply.addButton(readSome ? "Go on" : "Ask again", retry);
     }
     return;
   }
@@ -338,6 +376,9 @@ function showInterrupted(error, { controller, question, reply, retry }) {
       message: "This conversation has been deleted.",
       hint: "Try again to continue as a new conversation.",
     }, retry);
+  } else if (error.code === "document_not_found") {
+    documents.refresh(); // It also disappears from the list of chosen documents.
+    reply.fail({ message: "A document you chose has been deleted.", hint: "Try again to ask without it." }, retry);
   } else {
     if (!(error instanceof api.ApiError)) console.error(error);
     const problem = error instanceof api.ApiError ? error : { message: "Something went wrong on this page." };
@@ -423,7 +464,21 @@ page.message.addEventListener("keydown", (event) => {
 });
 
 $("suggestions").addEventListener("click", (event) => {
-  if (event.target.matches("button")) send(event.target.textContent);
+  if (event.target.id === "suggest-document") openDocuments();
+  else if (event.target.matches("button")) send(event.target.textContent);
+});
+for (const button of [$("documents-open"), $("attach")]) button.addEventListener("click", openDocuments);
+
+// Without this, a PDF that is dropped on the page would replace the page.
+const hasFiles = (event) => event.dataTransfer?.types.includes("Files");
+document.addEventListener("dragover", (event) => {
+  if (hasFiles(event)) event.preventDefault();
+});
+document.addEventListener("drop", (event) => {
+  if (!hasFiles(event)) return;
+  event.preventDefault();
+  closePanels();
+  documents.add([...event.dataTransfer.files]);
 });
 $("new-chat").addEventListener("click", startNewConversation);
 

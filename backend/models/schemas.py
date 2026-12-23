@@ -24,6 +24,13 @@ class ChatRequest(BaseModel):
         description="Let the model reason before it answers. Better for hard questions, "
         "but much slower on a CPU.",
     )
+    document_ids: list[int] | None = Field(
+        default=None,
+        max_length=20,
+        description="Answer from these documents. The conversation remembers them, so leave this "
+        "out to keep them, or send an empty list to stop using them.",
+        examples=[None],
+    )
 
 
 class ReplyStats(BaseModel):
@@ -31,6 +38,15 @@ class ReplyStats(BaseModel):
     first_token_seconds: float = Field(description="Wait before the first word of the answer.")
     reply_tokens: int = Field(description="Tokens the model wrote, including any reasoning.")
     history_messages: int = Field(description="Earlier messages the model could see.")
+
+
+class Source(BaseModel):
+    """A passage from a document that says the same as the reply, so that you can check it."""
+
+    document_id: int
+    document: str
+    page: int = Field(description="Counted from the start of the file, so the cover is page 1.")
+    text: str
 
 
 class ChatResponse(BaseModel):
@@ -41,6 +57,7 @@ class ChatResponse(BaseModel):
     saved_memory: Memory | None = Field(
         description='The fact that was saved, if the message was "Remember that ...".'
     )
+    sources: list[Source] = Field(description="Where to check this reply in your documents.")
     stats: ReplyStats
 
 
@@ -49,6 +66,7 @@ class MessageOut(BaseModel):
     content: str
     created_at: datetime
     stopped: bool = Field(description="True for a reply that was stopped before it was finished.")
+    sources: list[Source] = Field(description="Where to check a reply in your documents.")
 
 
 class ConversationSummary(BaseModel):
@@ -64,6 +82,20 @@ class ConversationOut(ConversationSummary):
     context_start: int = Field(
         description="The number of old messages the model no longer sees in full."
     )
+    document_ids: list[int] = Field(description="The documents this conversation is about.")
+
+
+class DocumentOut(BaseModel):
+    id: int
+    name: str
+    pages: int
+    added_at: datetime
+    passages: int = Field(description="JARVIS cuts the text into passages of a few sentences.")
+    searchable: int = Field(
+        description="Passages that can be found by their meaning. The others are being prepared, "
+        "and can be found by their words."
+    )
+    notes_complete: bool = Field(description="True if a summary can start at once.")
 
 
 class AppHealth(BaseModel):
@@ -83,6 +115,8 @@ class OllamaHealth(BaseModel):
         default=False,
         description="True if the model is already in memory, so the next reply starts fast.",
     )
+    search_model: str = Field(description="Finds passages in documents by their meaning.")
+    search_model_installed: bool = False
     message: str
     hint: str | None = None
 

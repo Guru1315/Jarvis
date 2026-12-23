@@ -37,8 +37,8 @@ async def chat(request: ChatRequest, service: ChatServiceDep) -> ChatResponse:
 async def chat_stream(request: ChatRequest, service: ChatServiceDep) -> StreamingResponse:
     """Send a message and receive the reply as it is written (Server-Sent Events).
 
-    Events arrive in this order: `start`, `memory` if a fact was saved, any `thinking`,
-    `token` many times, `done`.
+    Events arrive in this order: `start`, `memory` if a fact was saved, `progress` while JARVIS
+    reads a long document for a summary, any `thinking`, `token` many times, `done`.
     If something fails part-way, the last event is `error` instead of `done`.
     """
     turn = await service.prepare(request)

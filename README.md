@@ -2,15 +2,16 @@
 
 A personal AI assistant that runs entirely on your own computer. Your conversations are never sent to a cloud service.
 
-**Status:** Phases 1 to 4 of 7 are complete. You can type or speak to JARVIS on a dashboard in your browser, and it can read its replies aloud. It saves your conversations and remembers the facts you ask it to. Next come questions about your own documents.
+**Status:** Phases 1 to 5 of 7 are complete. You can type or speak to JARVIS on a dashboard in your browser, and it can read its replies aloud. It answers questions about your PDF documents and summarises them. It saves your conversations and remembers the facts you ask it to. Next comes automation.
 
-![The JARVIS dashboard while it listens: history on the left, a conversation in the middle, and the status panel on the right](docs/dashboard.png)
+![The JARVIS dashboard: history on the left, an answer from a PDF with the page to check in the middle, and the status panel on the right](docs/dashboard.png)
 
 | Part | What it does |
 | --- | --- |
 | [FastAPI](https://fastapi.tiangolo.com/) | The web server that receives messages and sends back replies |
 | [Ollama](https://docs.ollama.com/) | Runs the AI model on your computer |
 | [Qwen3 4B](https://ollama.com/library/qwen3) | The first model: small enough for a laptop without a graphics card |
+| [Arctic Embed S](https://ollama.com/library/snowflake-arctic-embed) and [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) | Find the right passages in your documents, and read PDF files |
 | [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) and [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/) | Turn your voice into text on your computer |
 | [SQLite](https://www.sqlite.org/) | Saves everything in one file on your computer. It comes with Python |
 | HTML, CSS and JavaScript | The dashboard. No framework and no build step |
@@ -21,10 +22,14 @@ JARVIS is built and tested on Windows. It should also run on macOS and Linux, bu
 
 You need [Python 3.12](https://www.python.org/downloads/), [Git](https://git-scm.com/) and [Ollama](https://ollama.com/download), and about 4 GB of free RAM. Speaking to JARVIS needs 1 GB more while you use it. The commands below are for Windows PowerShell.
 
-1. Download the model (2.5 GB, once):
+1. Download the model (2.5 GB, once), and the small one that searches in your documents (67 MB):
 
    ```powershell
    ollama pull qwen3:4b
+   ```
+
+   ```powershell
+   ollama pull snowflake-arctic-embed:s
    ```
 
 2. Get the code:
@@ -66,6 +71,7 @@ Then open <http://127.0.0.1:8000> in your browser. To stop the server, press Ctr
 | Control | What it does |
 | --- | --- |
 | **Enter** | Sends your message. Shift + Enter starts a new line |
+| **Paperclip**, **Documents** | Adds PDF files, and chooses the ones JARVIS should answer from. See [Ask about your documents](#ask-about-your-documents) |
 | **Microphone** | Turns what you say into text. See [Speak to JARVIS](#speak-to-jarvis) |
 | **Stop** (the square button) | Ends the reply. What was already written is kept |
 | **Reason first** | JARVIS works the problem out before it answers. Better for hard questions, but about a minute slower |
@@ -76,6 +82,24 @@ Then open <http://127.0.0.1:8000> in your browser. To stop the server, press Ctr
 | **Send what I say at once** | Sends your spoken message without waiting for you to check it |
 
 The ring on the right shows what JARVIS is doing: blue when it is ready or writing, green while it listens to you, amber while it reasons, red when something is not running. On a small screen, both side panels open from the top bar.
+
+### Ask about your documents
+
+1. Press the paperclip and choose **Add PDF files**, or drop a PDF anywhere on the page.
+2. The document now appears above the message box. Type a question about it.
+3. Below the answer, open **Check it in** to see the sentences in your document that say the same, with their page. Pages are counted from the start of the file, so the cover is page 1. There is nothing to open when JARVIS did not find an answer, or for a summary of the whole document.
+
+The conversation keeps using the document until you remove it with the small cross. You can choose several documents at once. While JARVIS answers from a document, it does not use its general knowledge, so remove the document to talk about something else.
+
+**Summaries:** press **Summarise** next to a document, or write "Summarise this document". JARVIS can only read one or two pages at once. It reads a longer document part by part, shows the page it has reached, and writes the summary from its notes. You can stop at any time: JARVIS keeps the notes and goes on from there. The next summary of the same document is written from the notes, without reading it again.
+
+What to know:
+
+- JARVIS keeps the text of the document in its database, not the file. Nothing is uploaded.
+- It reads the text only, not pictures or handwriting. A scan is a photo of each page, so it needs text recognition (OCR) by another program first.
+- The limits are 50 MB and 500 pages for each file. You can change them in `.env`.
+- You can ask at once. For the first seconds or minutes, JARVIS finds passages by their words only, while it prepares the search by meaning.
+- Deleting a document removes its text, its quotes and JARVIS's notes on it. Replies that used it stay in their conversations until you delete those.
 
 ### Speak to JARVIS
 
@@ -122,6 +146,9 @@ You can also try every endpoint in your browser at <http://127.0.0.1:8000/docs>.
 | `GET /api/conversations` | List your conversations, the latest first. Add `?search=words` to search |
 | `GET /api/conversations/{id}` | Read a conversation |
 | `DELETE /api/conversations/{id}` | Delete a conversation |
+| `GET /api/documents` | List your documents, the newest first |
+| `POST /api/documents` | Add a PDF: the file as the body, and its name in the header `X-File-Name` |
+| `DELETE /api/documents/{id}` | Delete a document |
 | `GET /api/memories` | List the facts JARVIS remembers |
 | `POST /api/memories` | Add a fact: `{"text": "I am vegetarian"}` |
 | `DELETE /api/memories/{id}` | Forget a fact |
@@ -133,13 +160,14 @@ A chat request looks like this. Only `message` is required:
 {
   "message": "What is my name?",
   "conversation_id": "the id from an earlier reply",
-  "think": false
+  "think": false,
+  "document_ids": [1]
 }
 ```
 
-Leave out `conversation_id` to start a new conversation. Every reply includes the id to send next time.
+Leave out `conversation_id` to start a new conversation. Every reply includes the id to send next time. The conversation remembers its documents: leave out `document_ids` to keep them, or send `[]` to stop using them.
 
-The streaming endpoint sends [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events): `start`, then `memory` (only if a fact was saved), `thinking` (only with `"think": true`), many `token` events, and `done`. If something breaks part-way, the last event is `error`. If you close the connection part-way, the model stops and the unfinished reply is saved with `"stopped": true`.
+The streaming endpoint sends [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events): `start`, then `memory` (only if a fact was saved), `progress` (only while JARVIS reads a long document), `thinking` (only with `"think": true`), many `token` events, and `done`. If something breaks part-way, the last event is `error`. If you close the connection part-way, the model stops and the unfinished reply is saved with `"stopped": true`.
 
 ## How fast is it?
 
@@ -150,6 +178,7 @@ JARVIS works without a graphics card, so replies take seconds rather than being 
 - The first message after a break takes several seconds longer, while the model loads.
 - When you return to a long conversation, the first reply starts late, because the model has to read it again. For a very long one that takes up to a minute.
 - A spoken sentence becomes text in one to two seconds. The first time after a break takes a little longer, while the speech model loads.
+- An answer from a document starts later than a normal reply, because the model first reads the passages. On battery power that took about 20 seconds, and the whole answer about 35.
 - On battery power, laptops slow down and JARVIS does too.
 
 Turn on **Reason first** for hard questions. That added about a minute in testing.
@@ -174,10 +203,15 @@ The dashboard shows what went wrong, what to do about it and a **Try again** but
 | `memory_full` | There is no room for another fact | Remove one under **Memory** |
 | `memory_too_long` | A fact has more than 300 characters | Shorten it, or split it into separate facts |
 | `storage_failed` | The database cannot be used | Check for a full disk, or another program that has `data/jarvis.db` open |
+| `invalid_document` | Not a PDF, damaged, locked with a password, or a scan without text | The message says which. Save a copy without the password, or add the text with an OCR program |
+| `document_too_large` | More than 50 MB or 500 pages | Split it, or raise `JARVIS_MAX_DOCUMENT_MB` or `JARVIS_MAX_DOCUMENT_PAGES` |
+| `document_not_found` | Unknown document | It was deleted. Choose another one |
 | `speech_not_installed` | The speech model is missing | `.venv\Scripts\python scripts\get_speech_model.py` |
 | `speech_failed` | The speech model does not work | Delete `models/speech` and install it again with the same command |
 | `invalid_recording`, `recording_too_large` | Not a usable recording | Send a 16-bit WAV file with one channel, at most two minutes long |
 | `invalid_input` | The request is malformed | See <http://127.0.0.1:8000/docs> |
+
+If the Documents window says that JARVIS can only find the exact words of your question, the small search model is missing. Run `ollama pull snowflake-arctic-embed:s`. JARVIS notices it within about a minute.
 
 If installing the packages ends with "No matching distribution found", the internet connection was probably interrupted. Run the same command again. It keeps the packages that it already downloaded.
 
@@ -196,7 +230,7 @@ If port 8000 is already taken, set `JARVIS_PORT` in `.env`. For the terminal cha
 .venv\Scripts\python -m pytest
 ```
 
-This takes about ten seconds and needs neither Ollama nor the speech model. The tests use their own temporary database, never yours. To test the real model:
+This takes less than a minute and needs neither Ollama nor the speech model. The tests use their own temporary database, never yours. To test the real model:
 
 ```powershell
 .venv\Scripts\python -m pytest -m live
@@ -213,7 +247,8 @@ node --test "tests/frontend/*.test.mjs"
 - The database is not encrypted. Anyone who can open files in your Windows account can read it.
 - There is no login. JARVIS only listens on your own computer, and should stay that way until Phase 7.
 - A 4B model makes mistakes. Check anything important.
-- It cannot browse the web, open files or perform actions yet.
+- It cannot browse the web, open files other than the PDFs you add, or perform actions yet.
+- For each question, JARVIS reads the few passages that fit best and not the whole document. It can miss something, above all when a question is about many places at once, such as "How often is the word safety used?". The search model is made for English.
 - JARVIS understands spoken English only, and can mishear names and numbers. It was tested with computer voices, with and without noise, but not yet with many real people and accents. Check the text before you send something important.
 - Reading aloud needs a browser that can use a voice installed on your computer. It was tested in Edge and Chrome on Windows, with English voices. If there is no such voice, the switch is turned off.
 
@@ -223,11 +258,13 @@ node --test "tests/frontend/*.test.mjs"
 2. **Web interface** (done): dark, responsive dashboard with chat and history
 3. **Memory** (done): conversations, facts and preferences saved in SQLite
 4. **Voice** (done): speak to JARVIS and listen to it, on your own computer
-5. Documents: ask questions about your PDFs
+5. **Documents** (done): questions about your PDFs, and summaries
 6. Automation: Activepieces workflows and agents, with your approval before any outside action
 7. Security and deployment
 
 ## Credits
+
+The search model is [Arctic Embed S](https://huggingface.co/Snowflake/snowflake-arctic-embed-s) by Snowflake, licensed under Apache 2.0. Ollama downloads it.
 
 The speech model is [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) by NVIDIA, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project converted it to a smaller format. It is downloaded from there and is not part of this repository.
 

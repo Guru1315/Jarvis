@@ -136,12 +136,12 @@ def talk(client, count, conversation_id=None):
     for number in range(count):
         body = say(client, f"{number} " + "x" * 600, conversation_id=conversation_id).json()
         conversation_id = body["conversation_id"]
-        client.portal.call(wait_for_notes, client.app.state.notes)
+        client.portal.call(finish_background_work, client.app.state.background)
     return conversation_id
 
 
-async def wait_for_notes(keeper):
-    await keeper._task
+async def finish_background_work(background):
+    await background._task
 
 
 def test_long_conversation_gets_notes(client, ollama, small_context):
@@ -161,9 +161,8 @@ def test_long_conversation_gets_notes(client, ollama, small_context):
     assert NOTES_REQUEST not in str(saved["messages"])
 
     # The model reads the shortened conversation at once, so the next reply starts fast.
-    warm_ups = [r for r in ollama.chat_requests if r["options"]["num_predict"] == 1]
-    assert len(warm_ups) == 1
-    assert "- The user likes tea" in warm_ups[0]["messages"][0]["content"]
+    assert len(ollama.warm_ups) == 1
+    assert "- The user likes tea" in ollama.warm_ups[0]["messages"][0]["content"]
 
     say(client, "What do I like?", conversation_id=conversation_id)
     assert "- The user likes tea" in instructions(ollama)
@@ -190,12 +189,12 @@ def test_unfinished_last_line_of_notes_is_left_out(client, ollama, small_context
 
 def test_new_message_stops_the_notes(client, ollama, small_context):
     conversation_id = talk(client, 3)
-    keeper = client.app.state.notes
+    background = client.app.state.background
     service = client.app.state.chat_service
 
     async def interrupt():
         waiting = asyncio.create_task(asyncio.sleep(60))
-        keeper._task = waiting  # Notes that would take a minute.
+        background._task = waiting  # Notes that would take a minute.
         turn = await service.prepare(ChatRequest(message="Hi", conversation_id=conversation_id))
         reply = await service.reply_in_full(turn)
         return reply.reply, waiting.cancelled()

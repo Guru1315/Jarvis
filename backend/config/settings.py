@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     speech_threads: int = Field(default=2, ge=1)
     speech_keep_loaded_seconds: float = Field(default=300, ge=0)
 
+    # A small model that compares meanings, to find the right passages in your documents.
+    search_model: str = Field(default="snowflake-arctic-embed:s", min_length=1)
+    # What this model wants to see in front of a question. Other models want something else.
+    search_prefix: str = "Represent this sentence for searching relevant passages: "
+    max_document_mb: int = Field(default=50, ge=1)
+    max_document_pages: int = Field(default=500, ge=1)
+
     def prompt_tokens(self, think: bool) -> int:
         """Tokens left for instructions, history and the new message."""
         reserved = self.max_reply_tokens + CONTEXT_MARGIN_TOKENS
@@ -61,6 +68,16 @@ class Settings(BaseSettings):
     def memory_tokens(self) -> int:
         """The most that saved facts may use. The rest is for the conversation."""
         return self.prompt_tokens(think=True) // 4
+
+    @property
+    def passage_tokens(self) -> int:
+        """The most that passages from documents may use when you ask a question."""
+        return self.prompt_tokens(think=True) // 4
+
+    @property
+    def overview_tokens(self) -> int:
+        """The most of a document that is read at once to summarise it."""
+        return self.prompt_tokens(think=True) // 2
 
     @property
     def notes_tokens(self) -> int:

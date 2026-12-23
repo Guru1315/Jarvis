@@ -6,6 +6,7 @@ from uuid import uuid4
 from backend.database.database import Database
 from backend.errors import ConversationNotFound
 from backend.models.conversation import Conversation, ConversationSummary, Message
+from backend.models.document import Passage
 
 MAX_SEARCH_WORDS = 8
 
@@ -37,8 +38,13 @@ class ConversationStore:
             )
         created_at, updated_at, context_start, notes = found[0]
         rows = self._database.read(
-            "SELECT role, content, created_at, stopped FROM messages "
+            "SELECT id, role, content, created_at, stopped FROM messages "
             "WHERE conversation_id = ? ORDER BY id",
+            (conversation_id,),
+        )
+        sources = self._sources(conversation_id)
+        documents = self._database.read(
+            "SELECT document_id FROM conversation_documents WHERE conversation_id = ?",
             (conversation_id,),
         )
         return Conversation(
@@ -46,11 +52,15 @@ class ConversationStore:
             created_at=datetime.fromisoformat(created_at),
             updated_at=datetime.fromisoformat(updated_at),
             messages=[
-                Message(role, content, datetime.fromisoformat(sent_at), bool(stopped))
-                for role, content, sent_at, stopped in rows
+                Message(
+                    role, content, datetime.fromisoformat(sent_at), bool(stopped),
+                    tuple(sources.get(id, ())),
+                )  # fmt: skip
+                for id, role, content, sent_at, stopped in rows
             ],
             context_start=context_start,
             notes=notes,
+            document_ids=[document_id for (document_id,) in documents],
         )
 
     def list_recent(self, search: str = "", limit: int = 200) -> list[ConversationSummary]:
@@ -74,10 +84,16 @@ class ConversationStore:
         ]
 
     def add_turn(
-        self, conversation: Conversation, question: str, answer: str, stopped: bool = False
+        self,
+        conversation: Conversation,
+        question: str,
+        answer: str,
+        stopped: bool = False,
+        sources: tuple[Passage, ...] = (),
     ) -> None:
         """Save a question together with its answer, so a question is never left alone."""
-        new = [Message("user", question), Message("assistant", answer, stopped=stopped)]
+        reply = Message("assistant", answer, stopped=stopped, sources=sources)
+        new = [Message("user", question), reply]
         conversation.messages += new
         conversation.updated_at = new[-1].created_at
         with self._database.transaction() as connection:
@@ -93,13 +109,30 @@ class ConversationStore:
             )
             if changed.rowcount == 0:
                 return  # Deleted while JARVIS was answering. Do not bring it back.
+            for message in new:
+                reply_id = connection.execute(
+                    "INSERT INTO messages (conversation_id, role, content, created_at, stopped) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (
+                        conversation.id,
+                        message.role,
+                        message.content,
+                        _to_text(message.created_at),
+                        int(message.stopped),
+                    ),
+                ).lastrowid
+            # A document can be deleted while JARVIS answers. Then there is nothing to point to.
             connection.executemany(
-                "INSERT INTO messages (conversation_id, role, content, created_at, stopped) "
-                "VALUES (?, ?, ?, ?, ?)",
-                [
-                    (conversation.id, m.role, m.content, _to_text(m.created_at), int(m.stopped))
-                    for m in new
-                ],
+                "INSERT INTO sources (message_id, passage_id) SELECT ?, id FROM passages WHERE id = ?",
+                [(reply_id, passage.id) for passage in sources],
+            )
+            connection.execute(
+                "DELETE FROM conversation_documents WHERE conversation_id = ?", (conversation.id,)
+            )
+            connection.executemany(
+                "INSERT INTO conversation_documents (conversation_id, document_id) "
+                "SELECT ?, id FROM documents WHERE id = ?",
+                [(conversation.id, document_id) for document_id in conversation.document_ids],
             )
 
     def save_notes(self, conversation_id: str, notes: str, context_start: int) -> None:
@@ -117,6 +150,20 @@ class ConversationStore:
             )
         if deleted.rowcount == 0:
             raise ConversationNotFound("That conversation does not exist.")
+
+    def _sources(self, conversation_id: str) -> dict[int, list[Passage]]:
+        """The passages behind each reply, by the number of the message."""
+        rows = self._database.read(
+            "SELECT message_id, passages.id, document_id, name, page, text FROM sources "
+            "JOIN messages ON messages.id = message_id JOIN passages ON passages.id = passage_id "
+            "JOIN documents ON documents.id = document_id "
+            "WHERE conversation_id = ? ORDER BY document_id, passages.id",
+            (conversation_id,),
+        )
+        sources: dict[int, list[Passage]] = {}
+        for message_id, *passage in rows:
+            sources.setdefault(message_id, []).append(Passage(*passage))
+        return sources
 
     def _remove_unused(self) -> None:
         """Clear out conversations whose first message was never answered."""

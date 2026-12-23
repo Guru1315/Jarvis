@@ -114,6 +114,18 @@ class OllamaClient:
         if not finished:
             raise OllamaFailed("Ollama ended the reply before it was complete.", "Try again.")
 
+    async def embed(self, model: str, texts: list[str], keep_alive: str) -> list[list[float]]:
+        """Turn each text into a vector: a list of numbers that stands for its meaning."""
+        with self._explain_errors(model, self._timeout_seconds):
+            response = await self._http.post(
+                "/api/embed", json={"model": model, "input": texts, "keep_alive": keep_alive}
+            )
+            response.raise_for_status()
+            vectors = response.json().get("embeddings") or []
+        if len(vectors) != len(texts):
+            raise OllamaFailed(f"The search model '{model}' did not return a result for each text.")
+        return vectors
+
     async def _get(self, path: str) -> dict[str, Any]:
         with self._explain_errors(None, STATUS_TIMEOUT_SECONDS):
             response = await self._http.get(path, timeout=STATUS_TIMEOUT_SECONDS)

@@ -16,6 +16,14 @@ export function notesLine(notes) {
   return element("details", { className: "notes-line" }, summary, element("div", { className: "text" }, ...renderMarkdown(notes)));
 }
 
+/** For example: "handbook.pdf (pages 2, 3) and lease.pdf (page 1)". */
+export function listPages(sources) {
+  const pages = new Map();
+  for (const { document: name, page } of sources) pages.set(name, (pages.get(name) ?? new Set()).add(page));
+  const parts = [...pages].map(([name, set]) => `${name} (${set.size === 1 ? "page" : "pages"} ${[...set].join(", ")})`);
+  return new Intl.ListFormat("en").format(parts);
+}
+
 export class ReplyTurn {
   answer = "";
   #reasoning = "";
@@ -39,6 +47,7 @@ export class ReplyTurn {
     turn.answer = message.content;
     turn.node.append(turn.#body);
     turn.#draw();
+    turn.addSources(message.sources);
     if (message.stopped) turn.addNote("Stopped early.");
     return turn;
   }
@@ -87,6 +96,17 @@ export class ReplyTurn {
     this.node.classList.remove("writing");
     this.answer = finalAnswer;
     this.#draw();
+  }
+
+  /** Show where to check this reply in your documents. */
+  addSources(sources) {
+    if (!sources.length) return;
+    const quotes = sources.map(({ document: name, page, text }) =>
+      element("figure", {}, element("blockquote", { textContent: text }), element("figcaption", { textContent: `${name}, page ${page}` })),
+    );
+    const box = element("details", { className: "sources" }, element("summary", { textContent: `Check it in ${listPages(sources)}` }), ...quotes);
+    if (this.#footer.isConnected) this.#footer.before(box);
+    else this.node.append(box);
   }
 
   addNote(text) {
