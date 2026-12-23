@@ -179,6 +179,8 @@ The dashboard shows what went wrong, what to do about it and a **Try again** but
 | `invalid_recording`, `recording_too_large` | Not a usable recording | Send a 16-bit WAV file with one channel, at most two minutes long |
 | `invalid_input` | The request is malformed | See <http://127.0.0.1:8000/docs> |
 
+If installing the packages ends with "No matching distribution found", the internet connection was probably interrupted. Run the same command again. It keeps the packages that it already downloaded.
+
 If JARVIS does not hear you, check these:
 
 - Your browser may use the microphone on this page. The icon next to the address shows and changes this.
