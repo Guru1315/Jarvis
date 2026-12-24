@@ -183,9 +183,11 @@ This is a small test with documents written for it. Your own documents will give
 
 ### Pages come from JARVIS, not from the model
 
-Small models are good at using a passage and less good at saying where it was. In a first test, the model named a wrong page in one of six answers. A wrong page is worse than none, so the model is asked not to name any. When the answer is finished, `evidence.py` compares its words and numbers with the passages the model has read, and shows you the closest ones with their page.
+Small models are good at using a passage and less good at saying where it was. In a first test, the model named a wrong page in one of six answers. A wrong page is worse than none, so the model does not see the page numbers. When the answer is finished, `evidence.py` compares its words and numbers with the passages the model has read, and shows you the closest ones with their page.
 
 This is a comparison of words and not a proof. It shows you where to look. For 14 answers of the real model, the right passage was among those shown every time, but the comparison was adjusted with the same answers. When JARVIS says that it could not find something, it shows nothing.
+
+The exception is a question such as "On which page is the hotel limit?". Then the model sees the page of each passage and names it. Without them it either could not answer, or it made up a page that the document does not have.
 
 ### Reading a long document in parts
 
