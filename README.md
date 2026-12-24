@@ -249,7 +249,7 @@ node --test "tests/frontend/*.test.mjs"
 - There is no login. JARVIS only listens on your own computer, and should stay that way until Phase 7.
 - A 4B model makes mistakes. Check anything important.
 - It cannot browse the web, open files other than the PDFs you add, or perform actions yet.
-- Answers from documents can be wrong too. In a test with 20 questions, JARVIS answered 13 of the 14 that had an answer correctly, and said for the other 6 that it could not find one. Its mistake: it did not count a puppy as the "small dog" that a rental agreement allowed. Open **Check it in** when it matters.
+- Answers from documents can be wrong too. In a test with 33 questions about three short documents, JARVIS answered 24 of the 27 that had an answer correctly, and said for the other 6 that it could not find one. One mistake: it did not count a puppy as the "small dog" that a rental agreement allowed. Open **Check it in** when it matters.
 - Summaries of long documents are written from short notes. They leave out details and sometimes connect the wrong ones, so do not rely on their numbers.
 - For each question, JARVIS reads the few passages that fit best and not the whole document. It can miss something, above all when a question is about many places at once, such as "How often is the word safety used?". The search model is made for English.
 - JARVIS understands spoken English only, and can mishear names and numbers. It was tested with computer voices, with and without noise, but not yet with many real people and accents. Check the text before you send something important.
