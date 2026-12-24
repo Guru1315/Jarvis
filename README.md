@@ -179,7 +179,7 @@ JARVIS works without a graphics card, so replies take seconds rather than being 
 - When you return to a long conversation, the first reply starts late, because the model has to read it again. For a very long one that takes up to a minute.
 - A spoken sentence becomes text in one to two seconds. The first time after a break takes a little longer, while the speech model loads.
 - An answer from a document starts later than a normal reply, because the model first reads the passages. On battery power that took about 20 seconds, and the whole answer about 35.
-- Reading a dense 10-page document for its first summary took about 10 minutes on battery power. A second summary of it took less than a minute.
+- Reading a dense 10-page document for its first summary took 8 minutes with the laptop plugged in, and about 13 on battery power. A second summary of it took less than a minute.
 - On battery power, laptops slow down and JARVIS does too.
 
 Turn on **Reason first** for hard questions. That added about a minute in testing.
