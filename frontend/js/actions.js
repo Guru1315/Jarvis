@@ -229,7 +229,7 @@ export class ActionsPanel {
   #dialog = $("actions");
   #onReady;
 
-  /** onReady is told whether JARVIS can send anything. */
+  /** onReady is told what is set up. */
   constructor(onReady) {
     this.#onReady = onReady;
     $("actions-close").addEventListener("click", () => this.#dialog.close());
@@ -243,7 +243,7 @@ export class ActionsPanel {
   async refresh() {
     try {
       const { ready, recent } = await api.listActions();
-      this.#onReady(Object.entries(ready).some(([kind, isReady]) => isReady && kind !== "computer"));
+      this.#onReady(ready);
       $("actions-kinds").replaceChildren(...Object.keys(KINDS).map((kind) => this.#kind(kind, ready[kind])));
       const none = element("li", { className: "empty", textContent: "Nothing yet." });
       $("actions-recent").replaceChildren(...(recent.length ? recent.map((action) => this.#row(action)) : [none]));

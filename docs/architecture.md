@@ -297,7 +297,7 @@ JARVIS only knows three webhook addresses, so you can move the flows to your own
 
 Many assistants let the model control the mouse and the keyboard. It looks impressive, but a small model misunderstands often, and speech recognition mishears. Then a wrong word could delete a file.
 
-JARVIS only knows a short list of commands. Each one is a function in `windows.py` that does one fixed thing. What you say never becomes part of a command line: "Open Chrome" only looks for this name in the list of your Start menu, and opens the entry it finds. If several fit, JARVIS asks.
+JARVIS only knows a short list of commands. Each one is a function in `windows.py` that does one fixed thing. What you say never becomes part of a command line: "Open Chrome" only looks for this name in the list of your Start menu, and opens the entry it finds. If several fit, JARVIS asks. What you search for is encoded into the address of a fixed website, so it cannot become anything else.
 
 - **At once or with a button?** Opening something, the volume, the player and the lock happen at once, because you can undo them. After sleep, restart or shutdown you cannot reach JARVIS from your phone any more. So these three wait for the button, like an email.
 - **No `/f` at shutdown.** Windows closes all programs by force as soon as `shutdown` gets a waiting time, and unsaved work is lost. This is only [a remark in the documentation](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/shutdown). So JARVIS waits for five seconds itself, and then calls it without one. A test makes sure of it.

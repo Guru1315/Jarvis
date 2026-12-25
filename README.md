@@ -281,6 +281,8 @@ JARVIS_CONTROL_COMPUTER=true
 | Say, for example | What happens |
 | --- | --- |
 | "Open YouTube", "Open the calculator", "Open my Downloads folder" | JARVIS opens a well-known website, a program from your Start menu, or one of your own folders |
+| "Search for flights to Delhi", "Search YouTube for Tamil songs", "Find coffee shops on Google Maps" | Your browser opens with the results. JARVIS can search Google, YouTube, Wikipedia, Google Maps and GitHub |
+| "Open a new tab in Chrome and search for tea", "Open YouTube in Edge" | The same, in the browser that you name: Chrome, Edge or Firefox |
 | "Louder", "Mute", "Set the volume to 50" | The volume changes |
 | "Pause the music", "Next song" | JARVIS presses the key that many keyboards have for this. The player in use reacts to it |
 | "Lock my laptop" | The computer is locked |
@@ -290,6 +292,7 @@ Several commands in one message work too: "Open YouTube and set the volume to 40
 
 - **The whole message has to be the command.** "How do I lock my laptop?" is a question, and gets an answer.
 - **The list is fixed.** JARVIS cannot close programs, click, type, delete anything or run a command that you name. So a word that it misheard does no lasting harm.
+- **You see the results, but JARVIS does not.** It only opens the page. The words you search for go to that website, just as if you had typed them there.
 - **It is quick.** Fixed rules recognise the command, so it takes about 0.1 seconds and also works while Ollama is off. Only the first "Open ..." takes some seconds longer, because JARVIS then reads the list of your programs.
 - **Unsaved work is safe.** Windows asks about it before it shuts down. If nobody is there to answer, the computer stays on.
 

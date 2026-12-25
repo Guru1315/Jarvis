@@ -30,6 +30,7 @@ Only the newest version gets corrections.
 - **Somebody who uses your computer while you are signed in to Windows**, or a harmful program that runs there. They can read the same files as you. Lock the screen, and turn on device encryption in Windows, in case the laptop is stolen.
 - **Somebody who knows the password.** JARVIS is made for one person and has no accounts with different rights. If you have turned on [control of your computer](README.md#control-your-computer), this person can also open programs, lock the computer and shut it down.
 - **Wrong answers.** The model makes mistakes. Read a draft before you approve it.
+- **What you search for.** "Search for ..." opens a website such as Google with these words in the address, at once and without a button.
 - **What you approve.** An approved email, event or row passes through Activepieces and Google.
 - **What you allow Activepieces to do with your Google account.** It first asks for more than JARVIS uses, such as reading and changing all emails. You can remove these permissions before you connect. The [README](README.md#set-it-up) explains how.
 

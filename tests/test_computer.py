@@ -42,8 +42,8 @@ class FakeWindows:
             raise OSError("no such device")
         self.did.append(what if len(what) > 1 else what[0])
 
-    def open_address(self, address):
-        self._do("open", address)
+    def open_address(self, address, browser=""):
+        self._do("open", address, *filter(None, [browser]))
 
     def programs(self):
         self.lists_read += 1
@@ -270,6 +270,109 @@ def test_a_failure_is_admitted(client, system, message):
     assert re.search(r"did not open|could not", reply)
 
 
+# --- Searches, tabs and browsers --------------------------------------------------------------
+
+GOOGLE = "https://www.google.com/search?q="
+
+
+@pytest.mark.parametrize(
+    ("message", "opened"),
+    [
+        (
+            "open new tab in chrome and search the result of guru1315",
+            (f"{GOOGLE}guru1315", "chrome"),
+        ),
+        ("Search for guru1315", (f"{GOOGLE}guru1315",)),
+        ("Google the weather in Chennai", (f"{GOOGLE}the+weather+in+chennai",)),
+        ("Search for salt and pepper recipes", (f"{GOOGLE}salt+and+pepper+recipes",)),
+        ("Open Chrome and search for python", (f"{GOOGLE}python", "chrome")),
+        (
+            "Search YouTube for lo-fi music",
+            ("https://www.youtube.com/results?search_query=lo-fi+music",),
+        ),
+        (
+            "Open YouTube and search for tamil songs",
+            ("https://www.youtube.com/results?search_query=tamil+songs",),
+        ),
+        (
+            "Play Believer on YouTube in Edge",
+            ("https://www.youtube.com/results?search_query=believer", "edge"),
+        ),
+        (
+            "Search YouTube for your Tamil songs.",
+            ("https://www.youtube.com/results?search_query=your+tamil+songs",),
+        ),
+        (
+            "Search Wikipedia for Chola dynasty",
+            ("https://en.wikipedia.org/w/index.php?search=chola+dynasty",),
+        ),
+        (
+            "Find coffee shops on Google Maps",
+            ("https://www.google.com/maps/search/?api=1&query=coffee+shops",),
+        ),
+        ("Search guru1315 on GitHub", ("https://github.com/search?q=guru1315",)),
+        ("Open a new tab", ("https://www.google.com",)),
+        ("Open a new tab in Chrome", ("https://www.google.com", "chrome")),
+        ("Open YouTube in Chrome", ("https://www.youtube.com", "chrome")),
+        ("Open Chrome and go to YouTube", ("https://www.youtube.com", "chrome")),
+    ],
+)
+def test_searches_and_tabs_open_once_and_in_the_right_browser(client, system, message, opened):
+    say(client, message)
+    assert system.did == [("open", *opened)]
+
+
+def test_the_answer_says_what_is_searched_and_where(client):
+    reply = say(client, "Open a new tab in Chrome and search for guru1315")["reply"]
+    assert reply == "I am searching Google for “guru1315” in Chrome on your computer."
+
+
+@pytest.mark.parametrize(
+    "words", ['x&tbm=isch#"', "a%0d%0ab --incognito", "../../etc/passwd", "தமிழ் பாடல்கள்", "c# or c++"]
+)
+def test_what_you_search_for_stays_a_search(client, system, words):
+    say(client, f"Search Google for {words}")
+    [(_, address)] = system.did
+    assert address.startswith(GOOGLE)
+    assert re.fullmatch(r"[\w.~+%-]+", address.removeprefix(GOOGLE), re.ASCII)
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Search my documents for the rent", "Search this list for duplicates: a, b, a", "Search",
+        "Search engines are useful, explain them", "Google is a company, right?",
+        "What did you find on YouTube?", "How do I open a new tab in Chrome?",
+        "Find the mistake in this sentence", "Search the document for the price",
+    ],
+)  # fmt: skip
+def test_talking_about_searches_is_no_search(client, ollama, system, message):
+    assert say(client, message)["reply"] == "Hello there!" and system.did == []
+
+
+def test_with_a_document_a_plain_search_is_about_the_document(client, ollama, system):
+    pdf = make_pdf("The rent is 900 a month, and one small dog is allowed in the flat. " * 5)
+    headers = {"X-File-Name": "rent.pdf", "Content-Type": "application/pdf"}
+    document = client.post("/api/documents", content=pdf, headers=headers).json()["id"]
+    assert say(client, "Search for the rent", document_ids=[document])["reply"] == "Hello there!"
+    assert system.did == []
+    say(client, "Search Google for the rent", document_ids=[document])
+    assert system.did == [("open", f"{GOOGLE}the+rent")]
+
+
+def test_a_browser_that_is_not_installed(client, system):
+    system.broken = True
+    assert "open Firefox" in say(client, "Open a new tab in Firefox")["reply"]
+
+
+def test_windows_gets_the_address_as_one_piece(monkeypatch):
+    started = []
+    monkeypatch.setattr(windows.os, "startfile", lambda *what: started.append(what), raising=False)
+    windows.open_address(f"{GOOGLE}tea", "chrome")
+    windows.open_address(f"{GOOGLE}tea")
+    assert started == [("chrome.exe", "open", f"{GOOGLE}tea"), (f"{GOOGLE}tea",)]
+
+
 # --- Sleep, restart and shutdown wait for the button --------------------------------------------------
 
 
@@ -384,14 +487,14 @@ def test_neither_the_model_nor_a_document_can_give_a_command(client, ollama, sys
 def test_the_model_knows_its_limits(client, ollama):
     say(client, "Hi")
     instructions = ollama.chat_requests[-1]["messages"][0]["content"]
-    assert "never claim that you opened, played, changed or locked" in instructions
+    assert "never claim that you opened, searched, played, changed or locked" in instructions
 
 
 @pytest.mark.parametrize(
     "claim",
     ["I've opened YouTube on your laptop.", "Sure! I am locking your computer now.",
      "Opening Spotify on your laptop.", "Your laptop is now locked.", "The volume is now 30%.",
-     "Okay. I turned up the volume.", "I pressed the play and pause key on your computer."],
+     "Okay. I turned up the volume.", "I have searched the web for you.", "I pressed the play and pause key on your computer."],
 )  # fmt: skip
 def test_a_false_claim_is_set_right(client, ollama, claim):
     ollama.replies = [answer(claim)]

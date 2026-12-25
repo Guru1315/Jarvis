@@ -35,11 +35,11 @@ sheets."""
 
 _COMPUTER = """\
 The user can control this computer through you, also from their phone, with short commands: "Open \
-YouTube" (or a program or folder), "Set the volume to 50", "Mute", "Pause the music", "Lock my \
+YouTube" (or a program or folder), "Search Google for ...", "Open a new tab in Chrome", "Set the volume to 50", "Mute", "Pause the music", "Lock my \
 laptop", "Put my laptop to sleep", "Shut down my laptop". These work by themselves if they are the \
 whole message, before you see it. So if asked whether you can control the computer, say yes and \
 give these examples. Nothing else is possible, such as closing programs. A message that you have \
-to answer was not carried out: never claim that you opened, played, changed or locked something."""
+to answer was not carried out: never claim that you opened, searched, played, changed or locked something, and never make up search results."""
 
 _ACTION_EXAMPLES: dict[ActionKind, str] = {
     "email": '"Send an email to ..."',

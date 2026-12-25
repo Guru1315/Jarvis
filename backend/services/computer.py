@@ -14,6 +14,7 @@ import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from types import ModuleType
+from urllib.parse import quote_plus
 
 from backend.config.settings import Settings
 from backend.errors import InvalidAction
@@ -62,6 +63,15 @@ WEBSITES = {
     "YouTube": "https://www.youtube.com",
     "YouTube Music": "https://music.youtube.com",
 }
+# What you search for takes the place of the {}.
+SEARCHES = {
+    "GitHub": "https://github.com/search?q={}",
+    "Google": "https://www.google.com/search?q={}",
+    "Google Maps": "https://www.google.com/maps/search/?api=1&query={}",
+    "Wikipedia": "https://en.wikipedia.org/w/index.php?search={}",
+    "YouTube": "https://www.youtube.com/results?search_query={}",
+}
+_BROWSER_NAMES = {"chrome": "Chrome", "edge": "Edge", "firefox": "Firefox"}
 # How people call them.
 _OTHER_NAMES = {
     "browser": "microsoftedge", "calc": "calculator", "calendar": "googlecalendar",
@@ -117,6 +127,13 @@ class Computer:
                 places = await self._find(command)
                 if not places and (not command.certain or about_documents):
                     return ()
+            if command.name == "search":
+                if about_documents and not command.certain:
+                    return ()
+                site = command.site or "Google"
+                places = ((site, SEARCHES[site].format(quote_plus(command.target))),)
+            if command.name == "new tab":
+                places = (("a new tab", WEBSITES["Google"]),)
             steps.append(Step(command, places))
         return tuple(steps)
 
@@ -157,6 +174,8 @@ class Computer:
             answer = await asyncio.to_thread(self._work, step)
         except (OSError, subprocess.SubprocessError) as error:
             logger.warning("Computer: %s did not work: %s", name, type(error).__name__)
+            if browser := _BROWSER_NAMES.get(step.command.browser):
+                return f"I could not open {browser}. Is it installed on your computer?"
             return _FAILED.get(name, "I could not change the sound. Is a speaker connected?")
         # What you open is private: never log it.
         logger.info("Computer: %s", name)
@@ -164,10 +183,14 @@ class Computer:
 
     def _work(self, step: Step) -> str:
         system, name = self._system, step.command.name
-        if name == "open":
+        if name in ("open", "search", "new tab"):
             [(title, address)] = step.places
-            system.open_address(address)
-            return f"I am opening {title} on your computer."
+            browser = step.command.browser
+            system.open_address(address, browser)
+            what = f"searching {title} for “{step.command.target}”"
+            what = what if name == "search" else f"opening {title}"
+            where = f" in {_BROWSER_NAMES[browser]}" if browser else ""
+            return f"I am {what}{where} on your computer."
         if name == "lock":
             system.lock()
             return "I am locking your computer. Sign in there to use it again."
@@ -193,6 +216,10 @@ class Computer:
         return f"The volume of your computer is {level}% now."
 
     async def _find(self, command: Command) -> tuple[tuple[str, str], ...]:
+        if command.browser:  # "Open YouTube in Chrome". A program does not open in a browser.
+            wanted = _key(command.target)
+            website = _exactly(_OTHER_NAMES.get(wanted, wanted), WEBSITES)
+            return (website,) if website else ()
         wanted = _key(command.target)
         wanted = _OTHER_NAMES.get(wanted, wanted)
         if wanted == "whats":  # "What's App" was understood as an app called "What's".
@@ -228,6 +255,8 @@ class Computer:
 
 _FAILED = {
     "open": "That did not open. Please try it on the computer itself.",
+    "search": "I could not open your browser.",
+    "new tab": "I could not open your browser.",
     "lock": "I could not lock your computer.",
     "play_pause": "I could not reach the player on your computer.",
     "next": "I could not reach the player on your computer.",

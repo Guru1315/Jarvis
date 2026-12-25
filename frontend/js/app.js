@@ -509,10 +509,10 @@ $("memory-open").addEventListener("click", () => {
   memory.open();
 });
 
-const actions = new ActionsPanel((anyReady) => {
-  $("promise").textContent = anyReady
-    ? "Everything you type or say stays on your computer. Only what you approve is sent."
-    : "Everything you type or say stays on your computer.";
+const actions = new ActionsPanel((ready) => {
+  const sends = ready.email || ready.event || ready.row;
+  const exceptions = [sends && "approve", ready.computer && "search for on the web"].filter(Boolean).join(" or ");
+  $("promise").textContent = `Everything you type or say stays on your computer.${exceptions ? ` Only what you ${exceptions} is sent.` : ""}`;
 });
 $("actions-open").addEventListener("click", () => {
   closePanels();

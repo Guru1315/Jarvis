@@ -103,14 +103,18 @@ _PC = r"(?:computer|laptop|pc|desktop|screen)"
 _CONTROLLED = re.compile(
     # "I've opened YouTube", "I am locking your laptop"
     r"\bI(?:['’](?:ve|m)| have| am)?(?: just| now| already| also)? "
-    r"(?:open(?:ed|ing)|launch(?:ed|ing)|lock(?:ed|ing)|(?:un)?mut(?:ed|ing)|paus(?:ed|ing)|"
+    r"(?:open(?:ed|ing)|search(?:ed|ing)|launch(?:ed|ing)|lock(?:ed|ing)|(?:un)?mut(?:ed|ing)|"
+    r"paus(?:ed|ing)|"
     r"press(?:ed|ing)|clos(?:ed|ing)|restart(?:ed|ing)|sh?ut(?:ting)? down|turn(?:ed|ing)|"
     r"lower(?:ed|ing)|rais(?:ed|ing)|increas(?:ed|ing)|reduc(?:ed|ing)|set|start(?:ed|ing))\b"
-    rf"[^.\n]*\b(?:{_PC}|volume|sound|music|browser|app|program|website|youtube|key)\b"
+    rf"[^.\n]*\b(?:{_PC}|volume|sound|music|browser|app|program|website|youtube|"
+    r"google|web|internet|tab|key)\b"
     # "Opening YouTube on your laptop", "Your laptop is locked now", "The volume is 50% now"
-    rf"|^\W*(?:opening|launching|locking|muting|pausing|restarting|shutting down)\b[^.\n]*\byour\b"
+    r"|^\W*(?:opening|searching|launching|locking|muting|pausing|restarting|shutting down)\b"
+    r"[^.\n]*\byour\b"
     # But not "If your laptop is locked"
-    rf"|(?<!if )(?<!when )(?<!once )(?<!while )\byour {_PC} (?:is|has been) (?:now )?(?:locked|muted|asleep|restarting|shutting down)\b"
+    rf"|(?<!if )(?<!when )(?<!once )(?<!while )\byour {_PC} (?:is|has been) "
+    r"(?:now )?(?:locked|muted|asleep|restarting|shutting down)\b"
     r"|\bthe volume (?:of your \w+ )?(?:is|has been)(?: now| set to| turned)* ?(?:\d|up|down)",
     re.IGNORECASE | re.MULTILINE,
 )

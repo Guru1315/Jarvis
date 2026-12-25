@@ -33,9 +33,16 @@ _LIST_PROGRAMS = (
 )
 
 
-def open_address(address: str) -> None:
+_BROWSERS = {"chrome": "chrome.exe", "edge": "msedge.exe", "firefox": "firefox.exe"}
+
+
+def open_address(address: str, browser: str = "") -> None:
     """A website, a folder or a program from the list. Raises OSError if Windows cannot."""
-    os.startfile(address)
+    if browser:
+        # Windows finds the browser by its name. The address is encoded, so it stays one address.
+        os.startfile(_BROWSERS[browser], "open", address)
+    else:
+        os.startfile(address)
 
 
 def programs() -> dict[str, str]:
