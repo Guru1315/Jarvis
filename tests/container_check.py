@@ -63,9 +63,14 @@ def inside(command: str) -> str:
     return (result.stdout + result.stderr).strip()
 
 
+passed: list[str] = []
+
+
 def check(what: str, right: bool, more: object = "") -> None:
     print("ok  " if right else "FAIL", what, "" if right else more, flush=True)
-    if not right:
+    if right:
+        passed.append(what)
+    else:
         print(compose("logs", "--tail", "40").stdout)
         raise SystemExit(1)
 
@@ -151,6 +156,8 @@ if __name__ == "__main__":
     try:
         main()
         print("ALL OK")
+        if os.environ.get("GITHUB_ACTIONS"):  # Shown on the page of the run.
+            print(f"::notice title=Container::{len(passed)} checks passed: {', '.join(passed)}")
     finally:
         compose("down", "--volumes")
     sys.exit(0)

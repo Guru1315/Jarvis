@@ -21,7 +21,7 @@ A personal AI assistant that runs on your own computer. Your conversations are n
 
 ## Set up
 
-JARVIS is built and tested on Windows. It should also run on macOS and Linux, but that is untested.
+JARVIS is built and used on Windows. The automatic tests also pass on macOS and Linux, but nobody has used it there with the real model yet.
 
 You need [Python 3.12](https://www.python.org/downloads/), [Git](https://git-scm.com/) and [Ollama](https://ollama.com/download), and about 4 GB of free RAM. Speaking to JARVIS needs 1 GB more while you use it. The commands below are for Windows PowerShell.
 
