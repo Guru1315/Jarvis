@@ -373,6 +373,65 @@ def test_windows_gets_the_address_as_one_piece(monkeypatch):
     assert started == [("chrome.exe", "open", f"{GOOGLE}tea"), (f"{GOOGLE}tea",)]
 
 
+# --- The way people really talk ---------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("message", "command"),
+    [
+        ("Hey bro, open new tab in chrome and search guru1315", "search guru1315 chrome"),
+        ("hey bro open new tab in chrome and search guru1315", "search guru1315 chrome"),
+        ("open chrome new tab and search guru1315", "search guru1315 chrome"),
+        ("in chrome, open a new tab & search guru1315 pls", "search guru1315 chrome"),
+        ("search in chrome guru1315", "search guru1315 chrome"),
+        ("open chrome bro and search guru1315", "search guru1315 chrome"),
+        ("go to google and type guru1315", "search guru1315"),
+        ("Search for JARVIS", "search jarvis"),
+        ("search apocalypse now", "search apocalypse now"),
+        ("open youtube and play believer", "search believer"),
+        ("Hey buddy, could you lock my laptop?", "lock"),
+        ("Hey Alexa, open YouTube", "open youtube"),
+        ("can u open whatsapp web", "open whatsapp web"),
+        ("i want to open youtube", "open youtube"),
+        ("open youtube.com in edge", "open youtube edge"),
+        ("open gmail in new tab", "open gmail"),
+        ("ok bro shut down my laptop", "shut down"),
+        ("new tab", "new tab"),
+    ],
+)
+def test_casual_words_do_not_matter(message, command):
+    [found] = find_commands(message)
+    assert " ".join(filter(None, [found.name, found.target, found.browser])) == command
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        "Hey bro, how are you?", "Hey bro, don't open YouTube", "I want to open a shop",
+        "I want to search for a new job", "I want to play", "Repeat this, open YouTube",
+        "If he says, open YouTube", "Hey bro, should I open YouTube?", "Well done",
+        "bro, tell me how to open a new tab", "Hey bro, search my documents for rent",
+    ],
+)  # fmt: skip
+def test_casual_talk_is_no_command(message):
+    assert find_commands(message) == ()
+
+
+@pytest.mark.parametrize(
+    "denial",
+    [
+        "I can't directly open tabs or search the web since I don't have internet access.",
+        "I don't have the ability to open tabs or search the web.",
+        "Sorry, I’m unable to control your laptop.",
+    ],
+)
+def test_the_model_cannot_say_that_it_is_impossible(client, ollama, denial):
+    ollama.replies = [answer(denial)]
+    reply = say(client, "chrome la guru1315 thedu")["reply"]
+    assert reply.startswith(denial) and "did not recognise your message as a command" in reply
+    assert without_corrections(reply) == denial
+
+
 # --- Sleep, restart and shutdown wait for the button --------------------------------------------------
 
 
@@ -507,7 +566,7 @@ def test_a_false_claim_is_set_right(client, ollama, claim):
     "text",
     ["To lock your laptop, press Windows and L.", "You can open YouTube in your browser.",
      "If your laptop is locked, sign in first.", "The volume of a sphere is 4/3 times pi times r³.",
-     "I cannot open programs. Say only the command, such as Open YouTube.",
+     "I cannot taste food, but I can write a recipe.",
      "Restarting often helps. Turn your router off and on again.",
      "The shop opened in 1990 and sells computers."],
 )  # fmt: skip

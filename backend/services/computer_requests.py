@@ -86,8 +86,12 @@ _RULES: tuple[tuple[CommandName, str], ...] = (
 _PATTERNS = tuple((name, re.compile(rule)) for name, rule in _RULES)
 
 _POLITE_START = re.compile(POLITE, re.IGNORECASE)
+# "Hey Alexa, ..." Any name will do.
+_GREETING = re.compile(r"^(?:hey|hi|hello|yo|ok|okay) [\w']+[,!]+ ", re.IGNORECASE)
+_WISH = re.compile(r"(?:i (?:want|wanna|need|would like)(?: to)?|i'd like to|let me) ")
 _END = re.compile(
-    rf"(?:[\s.,!?]+|\b(?:please|now|for me|thanks|thank you|right now|again|jarvis"
+    rf"(?:[\s.,!?]+|\b(?:please|pls|plz|for me|thanks|thank you|bro|buddy|dude|yaar|bhai"
+    rf"|(?P<maybe>now|right now|quickly|again|jarvis|da|macha|machan)"
     rf"|(?P<here>(?:on|in) (?:{_COMPUTER}|the browser|my browser))))$"
 )
 _OPEN = re.compile(
@@ -96,7 +100,11 @@ _OPEN = re.compile(
     r"(?P<sort> (?:app|application|program|website|site|page|folder))?"
 )
 _NOT_A_NAME = re.compile(r"(?:an?|some|any|with|by|from|for|to|up|off|over|again)\b")
-_AND = re.compile(r"(?:[.,;!] ?|,? )(?:and then|and also|and|then) |[.,;!] ")
+_AND = re.compile(
+    r"(?:[.,;!] ?|,? )(?:and then|and also|and|then) |[.,;!] "
+    # Not in "Solitaire & Casual Games".
+    r"| ?& ?(?=(?:open|search|google|play|go|turn|set|mute|lock|pause|find|put|type) )"
+)
 
 
 _IN_BROWSER = re.compile(
@@ -104,10 +112,23 @@ _IN_BROWSER = re.compile(
     r"(?: (?:in|on|with|using) (?:google |microsoft |mozilla )?(?P<browser>chrome|edge|firefox))?$"
 )
 _BROWSER = re.compile(
-    r"(?:google )?(?P<chrome>chrome)|(?:microsoft )?(?P<edge>edge)|(?:mozilla )?(?P<firefox>firefox)"
-    r"|(?P<usual>browser|web browser|internet)"
+    r"(?:(?:google )?(?P<chrome>chrome)|(?:microsoft )?(?P<edge>edge)|(?:mozilla )?"
+    r"(?P<firefox>firefox))(?: browser)?|(?P<usual>browser|web browser|internet)"
 )
-_NEW_TAB = re.compile(r"(?:open|open up|launch|start) (?:an? )?new (?:tab|window)")
+_NEW_TAB = re.compile(
+    r"(?:(?:open|open up|launch|start) )?(?:(?:google |microsoft )?(?P<browser>chrome|edge|firefox) )?"
+    r"(?:in |with )?(?:an? )?new (?:tab|window)"
+)
+_ONLY_A_BROWSER = re.compile(
+    r"(?:in|on|with|using) (?:google |microsoft )?(?P<browser>chrome|edge|firefox)(?: browser)?"
+)
+# "Search in Chrome for tea": the browser stands in the middle.
+_BROWSER_FIRST = re.compile(
+    r"(?P<verb>search) (?:in|on|with|using) (?:google |microsoft )?(?P<browser>chrome|edge|firefox) "
+)
+# These mean a search only after "Open YouTube and ..." or "Go to Google and ...".
+_TYPES = re.compile(r"(?:type|type in|enter|write|look for|find) (?P<what>.+)")
+_PLAYS = re.compile(r"(?:play|watch|find|look for) (?P<what>.+)")
 _SITES = {
     "google": "Google", "web": "Google", "internet": "Google", "youtube": "YouTube",
     "you tube": "YouTube", "wikipedia": "Wikipedia", "maps": "Google Maps",
@@ -118,9 +139,10 @@ _SEARCHES = tuple(
     re.compile(pattern)
     for pattern in (
         rf"(?:search|look) (?:on |in )?{_SITE} for (?P<what>.+)",
+        rf"search (?:on|in) {_SITE} (?P<what>.+)",
         rf"(?:search|google|look)(?: up)?(?: for| about)? (?P<what>.+?) (?:on|in) {_SITE}",
         r"(?:play|watch|find|show me) (?P<what>.+?) on (?P<site>you ?tube)",
-        rf"(?:find|show me) (?P<what>.+?) (?:on|in) (?P<site>google maps|maps|google|wikipedia)",
+        r"(?:find|show me) (?P<what>.+?) (?:on|in) (?P<site>google maps|maps|google|wikipedia)",
         r"search(?: up)?(?: for| about)? (?P<what>.+)",
         r"google(?: for)? (?P<what>.+)",
     )
@@ -139,6 +161,7 @@ def find_commands(message: str) -> tuple[Command, ...]:
     """The commands in this message, in order. Nothing if any part of it is something else."""
     if len(message) > MOST_CHARS:
         return ()
+    message = _GREETING.sub("", message.strip(), count=1)
     several = _AND.search(message.strip(" .,!"))
     if several and (found := _read_parts(_AND.split(message))):
         return found
@@ -153,7 +176,10 @@ def _read_parts(parts: Iterable[str]) -> tuple[Command, ...]:
         text, here = _trim(part)
         if not text:
             continue
-        command = _read(part)
+        command = _read_after(found[-1], part) if found else None
+        command = command or _read(part)
+        if not command and (only := _ONLY_A_BROWSER.fullmatch(text)):
+            command = Command("new tab", certain=True, browser=only["browser"])  # "In Chrome, ..."
         if not command and found and found[-1].name == "open" and not _NOT_A_NAME.match(text):
             command = Command("open", _name(text), here, exact=True)  # "Open YouTube and Gmail"
         if not command:
@@ -167,22 +193,41 @@ def _read_parts(parts: Iterable[str]) -> tuple[Command, ...]:
 
 def _join(first: Command, then: Command, text: str) -> Command | None:
     """ "Open Chrome and search for tea" is a single search, in Chrome."""
-    goes_there = then.name == "search" or (then.name == "open" and text.startswith("go to "))
-    if not goes_there or then.browser:
+    goes_there = then.name in ("search", "new tab") or (
+        then.name == "open" and text.startswith("go to ")
+    )
+    if not goes_there:
         return None
     if first.name == "new tab":
-        return replace(then, browser=first.browser, certain=True)
+        return replace(then, browser=then.browser or first.browser, certain=True)
     if first.name != "open":
         return None
     if browser := _BROWSER.fullmatch(first.target):
         name = browser.lastgroup or ""
-        return replace(then, browser="" if name == "usual" else name, certain=True)
-    if then.name == "search" and not then.site and first.target in _SITES:
-        return replace(then, site=_SITES[first.target], browser=first.browser, certain=True)
+        name = "" if name == "usual" else name
+        return replace(then, browser=then.browser or name, certain=True)
+    site = _SITES.get(first.target, "")
+    if then.name == "search" and site and then.site in ("", site):
+        return replace(then, site=site, browser=then.browser or first.browser, certain=True)
+    return None
+
+
+def _read_after(first: Command, part: str) -> Command | None:
+    """What only makes sense together with the part before it."""
+    text, _ = _trim(part, all_words=False)
+    site = _SITES.get(first.target, "") if first.name == "open" else ""
+    opened = site or first.name == "new tab" or _BROWSER.fullmatch(first.target)
+    if site == "YouTube" and (match := _PLAYS.fullmatch(text)):
+        return Command("search", match["what"], certain=True, site=site)
+    if opened and (match := _TYPES.fullmatch(text)):
+        return Command("search", match["what"], certain=True)
     return None
 
 
 def _read_search(text: str, browser: str) -> Command | None:
+    if first := _BROWSER_FIRST.match(text):
+        browser = first["browser"]
+        text = f"{first['verb']} {text[first.end() :]}"
     for pattern in _SEARCHES:
         if match := pattern.fullmatch(text):
             what = _RESULTS_OF.sub("", match["what"]).strip(" '\"“”")
@@ -196,6 +241,10 @@ def _read_search(text: str, browser: str) -> Command | None:
 
 def _read(message: str) -> Command | None:
     text, here = _trim(message)
+    if wish := _WISH.match(text):  # "I want to play" may be about chess, so only clear ones count.
+        command = _read(text[wish.end() :])
+        clear = command and command.certain and command.name in ("open", "search", "new tab")
+        return command if clear else None
     for name, pattern in _PATTERNS:
         if match := pattern.fullmatch(text):
             level = _percent(match["level"]) if name == "volume" else None
@@ -205,11 +254,14 @@ def _read(message: str) -> Command | None:
     place = _IN_BROWSER.search(text)
     browser = (place and place["browser"]) or ""
     inside = text[: place.start()] if place else text
-    if _NEW_TAB.fullmatch(inside):
-        return Command("new tab", certain=True, browser=browser)
-    if search := _read_search(inside, browser):
+    if tab := _NEW_TAB.fullmatch(inside):
+        return Command("new tab", certain=True, browser=browser or tab["browser"] or "")
+    # "Search for JARVIS" is not "Search for", so fewer words are left out.
+    words, _ = _trim(message, all_words=False)
+    place = _IN_BROWSER.search(words)
+    if search := _read_search(words[: place.start()] if place else words, browser):
         return search
-    match = _OPEN.fullmatch(inside if browser else text)
+    match = _OPEN.fullmatch(inside)
     if not match or _NOT_A_NAME.match(match["what"]):
         return None
     what = _name(match["what"])
@@ -220,15 +272,25 @@ def _read(message: str) -> Command | None:
 
 
 def _name(text: str) -> str:
-    return re.sub(r"^(?:(?:the|my|your) )+", "", text).strip()
+    text = re.sub(r"^(?:(?:the|my|your) )+", "", text).strip()
+    text = re.sub(
+        r"^((?:google |microsoft |mozilla )?(?:chrome|edge|firefox)) browser$", r"\1", text
+    )
+    return re.sub(r"^(?:www\.)?([a-z]+)\.(?:com|org|net|in|ai)$", r"\1", text)  # "youtube.com"
 
 
-def _trim(message: str) -> tuple[str, bool]:
-    """Without "Hey JARVIS, could you" and "on my laptop, please". True if it named the computer."""
+def _trim(message: str, all_words: bool = True) -> tuple[str, bool]:
+    """Without "Hey bro, could you" and "on my laptop, please". True if it named the computer.
+
+    Some words at the end can also belong to what you search for, such as "now" or "JARVIS".
+    """
     text = " ".join(message.lower().replace("’", "'").split())
-    text = f"{text} "[_POLITE_START.match(f"{text} ").end() :]
+    text = f"{text} "
+    text = text[_POLITE_START.match(text).end() :]
     here = False
     while match := _END.search(text):
+        if match["maybe"] and not all_words:
+            break
         here = here or bool(match["here"])
         text = text[: match.start()]
     return text.strip(), here

@@ -290,7 +290,7 @@ JARVIS_CONTROL_COMPUTER=true
 
 Several commands in one message work too: "Open YouTube and set the volume to 40".
 
-- **The whole message has to be the command.** "How do I lock my laptop?" is a question, and gets an answer.
+- **The whole message has to be the command.** "How do I lock my laptop?" is a question, and gets an answer. You can still talk normally: "Hey bro, can you open YouTube pls" works just as well.
 - **The list is fixed.** JARVIS cannot close programs, click, type, delete anything or run a command that you name. So a word that it misheard does no lasting harm.
 - **You see the results, but JARVIS does not.** It only opens the page. The words you search for go to that website, just as if you had typed them there.
 - **It is quick.** Fixed rules recognise the command, so it takes about 0.1 seconds and also works while Ollama is off. Only the first "Open ..." takes some seconds longer, because JARVIS then reads the list of your programs.

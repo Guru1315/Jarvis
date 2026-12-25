@@ -90,7 +90,7 @@ def set_right(answer: str, shown: Sequence[Action]) -> str:
 
 
 def without_corrections(answer: str) -> str:
-    for correction in (_STILL_WAITING, _NO_DRAFT, _NOT_ON_THE_COMPUTER):
+    for correction in (_STILL_WAITING, _NO_DRAFT, _NOT_ON_THE_COMPUTER, _WHAT_I_CAN_DO):
         answer = answer.removesuffix(correction)
     return answer.rstrip()
 
@@ -120,9 +120,27 @@ _CONTROLLED = re.compile(
 )
 
 
+_WHAT_I_CAN_DO = (
+    "*I can open websites, programs and tabs, search the web, change the volume and lock your "
+    "computer. I only did not recognise your message as a command. Say it in a few words, for "
+    'example "Open a new tab in Chrome and search for tea".*'
+)
+# "I can't open tabs or search the web", "I don't have the ability to control your laptop"
+_DENIED = re.compile(
+    r"\bI(?:['’]m| am)? (?:can(?:['’]?t|not| not)|do(?:n['’]?t| not) have|(?:not able|unable) to)\b"
+    r"[^.\n]*\b(?:open|search|tabs?|volume|lock|launch|browser|control)\b",
+    re.IGNORECASE,
+)
+
+
 def set_right_about_the_computer(answer: str) -> str:
-    """The model cannot open or change anything either. Only your own command can."""
-    return _NOT_ON_THE_COMPUTER if _CONTROLLED.search(answer) else ""
+    """The model cannot open or change anything either. Only your own command can.
+
+    It also likes to say that this is impossible, although it has been told otherwise.
+    """
+    if _CONTROLLED.search(answer):
+        return _NOT_ON_THE_COMPUTER
+    return _WHAT_I_CAN_DO if _DENIED.search(answer) else ""
 
 
 _AFTERWARDS = {

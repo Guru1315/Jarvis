@@ -9,9 +9,14 @@ from collections.abc import Collection, Iterable
 
 from backend.models.action import ActionKind
 
+# How a request can begin. Every word has to end before the next one starts, so that there is only
+# one way to read "Hey bro, can you please ..." and a long message cannot keep JARVIS busy.
 POLITE = (
-    r"(?:(?:hey|hi|hello|ok|okay|now|then|and|also|please|jarvis|yes|great|thanks|"
-    r"(?:can|could|would|will) you|(?:i (?:want|need)|i'd like|i would like) you to|"
+    r"(?:(?:hey|hi|hello|yo|ok|okay|alright|all right|well|so|listen|now|then|and|also|just|"
+    r"please|pls|plz|kindly|quickly|jarvis|yes|yeah|yep|sure|great|cool|thanks|hmm|um|uh|"
+    r"good (?:morning|afternoon|evening)|go ahead and|"
+    r"bro|brother|buddy|dude|man|mate|boss|sir|friend|pal|bhai|yaar|da|macha|machan|machi|"
+    r"(?:can|could|would|will) (?:you|u)|(?:i (?:want|need)|i'd like|i would like) (?:you|u) to|"
     r"let's)[\s,.!]+)*"
 )
 _ADDRESS = re.compile(r"[\w.+%-]+@[\w-]+(?:\.[\w-]+)+")

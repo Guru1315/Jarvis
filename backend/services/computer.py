@@ -81,7 +81,7 @@ _OTHER_NAMES = {
     "images": "pictures", "inbox": "gmail", "mail": "gmail", "mails": "gmail", "maps": "googlemaps",
     "powershell": "windowspowershell", "sheets": "googlesheets",
     "translate": "googletranslate", "translator": "googletranslate", "twitter": "x",
-    "vscode": "visualstudiocode",
+    "vscode": "visualstudiocode", "whatsappweb": "whatsapp",
 }  # fmt: skip
 _NEVER_OPEN = re.compile(r"uninstall|deinstall|\bremove\b", re.IGNORECASE)
 
