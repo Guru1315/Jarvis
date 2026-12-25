@@ -5,11 +5,13 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, Field, StringConstraints
 
+from backend.models.text import clean
+
 MAX_FACT_CHARS = 300
 
 
 def _on_one_line(text: str) -> str:
-    return " ".join(text.split())
+    return " ".join(clean(text).split())
 
 
 class Preferences(BaseModel):

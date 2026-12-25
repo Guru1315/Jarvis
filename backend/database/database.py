@@ -115,6 +115,21 @@ MIGRATIONS = (
     ) STRICT;
     CREATE INDEX actions_by_message ON actions (message_id);
     """,
+    """
+    -- Both hold only hashes, which cannot be turned back into the password or the keys.
+    CREATE TABLE password (
+        id   INTEGER PRIMARY KEY CHECK (id = 1),
+        hash TEXT NOT NULL
+    ) STRICT;
+
+    CREATE TABLE devices (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        key_hash     TEXT NOT NULL UNIQUE,
+        name         TEXT NOT NULL,
+        signed_in_at TEXT NOT NULL,
+        last_used_at TEXT NOT NULL
+    ) STRICT;
+    """,
 )
 
 
@@ -122,7 +137,9 @@ class Database:
     def __init__(self, path: Path) -> None:
         self._path = path
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
+            # 0o700: only your own account may open the folder. This also works on Windows, where
+            # every account of the computer could read it otherwise, for example on a second drive.
+            path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             # Everything runs on the server's single event loop, so only one call is ever
             # active, and a save takes milliseconds. autocommit=True leaves transactions to
             # transaction() below instead of letting Python start them by itself.

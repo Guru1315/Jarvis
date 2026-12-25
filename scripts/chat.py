@@ -1,8 +1,9 @@
 """Talk to JARVIS in the terminal. Start the server first: python -m backend
 
-    python scripts/chat.py
+python scripts/chat.py
 """
 
+import getpass
 import json
 import os
 import sys
@@ -22,7 +23,10 @@ def ask(
     with client.stream("POST", "/api/chat/stream", json=body) as response:
         if response.is_error:
             response.read()
-            show_error(response.json()["error"])
+            error = response.json()["error"]
+            if error["code"] == "login_needed" and sign_in(client):
+                return ask(client, message, conversation_id, think)
+            show_error(error)
             return conversation_id
         event = ""
         answering = False
@@ -49,6 +53,18 @@ def ask(
                 elif event == "error":
                     show_error(data)
     return conversation_id
+
+
+def sign_in(client: httpx2.Client) -> bool:
+    """The client keeps the key until you leave."""
+    print("\nJARVIS is locked. You will not see the password while you type.")
+    while password := getpass.getpass("Password (empty to cancel): "):
+        response = client.post("/api/login", json={"password": password})
+        if response.is_success:
+            print()
+            return True
+        show_error(response.json()["error"])
+    return False
 
 
 def show_error(error: dict) -> None:

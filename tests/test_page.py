@@ -29,11 +29,24 @@ def test_page_may_only_talk_to_jarvis(client):
     assert "unsafe" not in policy
 
 
-def test_documentation_page_still_works(client):
+def test_documentation_page_may_talk_to_nobody_but_jarvis(client):
     # It loads its scripts from a public server, which the strict policy would block.
     response = client.get("/docs")
     assert response.status_code == 200
-    assert "content-security-policy" not in response.headers
+    policy = response.headers["content-security-policy"]
+    assert "script-src https://cdn.jsdelivr.net" in policy and "connect-src 'self'" in policy
+
+
+def test_page_can_be_installed_like_an_app(client):
+    response = client.get("/manifest.webmanifest")
+    assert response.headers["content-type"].startswith("application/manifest+json")
+    manifest = response.json()
+    assert manifest["display"] == "standalone" and manifest["start_url"] == "/"
+    assert {"192x192", "512x512"} <= {icon["sizes"] for icon in manifest["icons"]}
+    for icon in manifest["icons"]:
+        width = int(icon["sizes"].split("x")[0])
+        image = client.get(f"/{icon['src']}").content
+        assert image[:4] == b"\x89PNG" and int.from_bytes(image[16:20]) == width
 
 
 def test_files_outside_the_page_folder_are_not_served(client):
@@ -49,6 +62,8 @@ def test_api_errors_are_not_replaced_by_the_page(client):
 
 def test_page_loads_nothing_from_the_internet():
     for file in FRONTEND.rglob("*.*"):
+        if file.parent.name == "icons":
+            continue
         text = file.read_text(encoding="utf-8")
         assert not re.search(r"""(?:src|href)=["'](?:https?:)?//|url\((?!#)|@import""", text), file.name
 

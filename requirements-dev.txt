@@ -1,3 +1,2 @@
-# Everything above, plus the test runner.
--r requirements.txt
+# The test runner. Install requirements.lock first.
 pytest==9.2.0

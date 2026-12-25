@@ -1,5 +1,6 @@
 // Connects the page to the server: sending messages, history, status and voice.
 
+import { DevicesPanel, Login } from "./access.js";
 import { ActionsPanel, showAsDiscarded } from "./actions.js";
 import * as api from "./api.js";
 import { Dictation } from "./dictation.js";
@@ -34,7 +35,7 @@ let status = null; // The last answer from /health/ollama.
 const STATES = {
   connecting: "Connecting", ready: "Ready", reading: "Reading", thinking: "Reasoning",
   writing: "Writing", speaking: "Speaking", offline: "Offline",
-  listening: "Listening", understanding: "Understanding",
+  listening: "Listening", understanding: "Understanding", locked: "Locked",
 };
 
 function setState(state, detail = "") {
@@ -57,6 +58,7 @@ function showRestingState() {
   else if (dictation.state === "understanding") setState("understanding", "Turning your words into text.");
   else if (speaker.speaking) setState("speaking", "Reading the reply aloud.");
   else if (!status) setState("connecting");
+  else if (status.status === "login_needed") setState("locked");
   else if (status.status !== "ok") setState("offline", status.message);
   else setState("ready", status.model_loaded ? "" : "The first reply takes longer while the model loads.");
 }
@@ -72,9 +74,9 @@ async function checkStatus() {
   showModelLoaded();
   documents.showSearchModel(status);
   // Without JARVIS there is no way to know whether Ollama runs.
-  $("stat-ollama").textContent = status.ollama_version ?? (status.status === "server_offline" ? "–" : "Not running");
+  $("stat-ollama").textContent = status.ollama_version ?? (status.status === "unavailable" ? "Not running" : "–");
   // A message that just failed already shows the same problem.
-  page.alert.hidden = ready || Boolean(page.log.lastElementChild?.querySelector(".problem"));
+  page.alert.hidden = ready || status.status === "login_needed" || Boolean(page.log.lastElementChild?.querySelector(".problem"));
   if (!ready) {
     const hint = document.createElement("span");
     hint.textContent = status.hint ?? "";
@@ -93,7 +95,7 @@ const speaker = new Speaker(() => {
 function showVoiceControls() {
   page.speak.disabled = !speaker.available;
   $("speak-note").textContent = speaker.available
-    ? "Uses a voice built into this computer."
+    ? "Uses a voice built into this device."
     : "This browser has no voice that works offline.";
   for (const button of page.log.querySelectorAll("[data-read]")) {
     button.hidden = !speaker.available;
@@ -375,6 +377,13 @@ function showInterrupted(error, { controller, question, reply, retry, readSome }
     }
     return;
   }
+  if (error.code === "login_needed") {
+    // Give the message back, so that it is still there after you have signed in.
+    question.remove();
+    reply.node.remove();
+    page.message.value ||= question.textContent;
+    return;
+  }
   question.classList.add("unsent");
   if (error.code === "conversation_not_found") {
     setConversation(null);
@@ -502,12 +511,18 @@ $("memory-open").addEventListener("click", () => {
 
 const actions = new ActionsPanel((anyReady) => {
   $("promise").textContent = anyReady
-    ? "Everything you type or say stays on this computer. Only what you approve is sent."
-    : "Everything you type or say stays on this computer.";
+    ? "Everything you type or say stays on your computer. Only what you approve is sent."
+    : "Everything you type or say stays on your computer.";
 });
 $("actions-open").addEventListener("click", () => {
   closePanels();
   actions.open();
+});
+
+const devices = new DevicesPanel();
+$("devices-open").addEventListener("click", () => {
+  closePanels();
+  devices.open();
 });
 
 page.log.addEventListener("click", async (event) => {
@@ -535,6 +550,16 @@ window.addEventListener("pagehide", () => {
   dictation.cancel();
 });
 
+// --- Signing in ---------------------------------------------------------------------------
+
+const DRAFT = "jarvis.draft";
+const login = new Login(() => {
+  // Start again as a signed-in device, without losing what you were writing.
+  if (page.message.value) sessionStorage.setItem(DRAFT, page.message.value);
+  location.reload();
+});
+api.onLoginNeeded(() => login.show());
+
 // --- Start --------------------------------------------------------------------------------
 
 function showGreeting(name = "") {
@@ -544,6 +569,8 @@ function showGreeting(name = "") {
 }
 
 showGreeting();
+page.message.value ||= sessionStorage.getItem(DRAFT) ?? "";
+sessionStorage.removeItem(DRAFT);
 memory.loadPreferences().catch(() => {}); // The status check reports a server that is off.
 actions.refresh();
 showVoiceControls();

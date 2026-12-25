@@ -1,0 +1,7 @@
+# Only what the Dockerfile copies. Your settings, conversations and models never get in.
+*
+!requirements.lock
+!backend
+!frontend
+!scripts
+**/__pycache__

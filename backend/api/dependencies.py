@@ -6,6 +6,7 @@ from fastapi import Depends, Request
 
 from backend.config.settings import Settings
 from backend.database.conversation_store import ConversationStore
+from backend.services.access import Access
 from backend.services.actions import ActionService
 from backend.services.background import BackgroundWork
 from backend.services.chat_service import ChatService
@@ -47,10 +48,15 @@ def _actions(request: Request) -> ActionService:
     return request.app.state.actions
 
 
+def _access(request: Request) -> Access:
+    return request.app.state.access
+
+
 def _speech(request: Request) -> SpeechRecognizer:
     return request.app.state.speech
 
 
+AccessDep = Annotated[Access, Depends(_access)]
 SettingsDep = Annotated[Settings, Depends(_settings)]
 OllamaDep = Annotated[OllamaClient, Depends(_ollama)]
 StoreDep = Annotated[ConversationStore, Depends(_store)]

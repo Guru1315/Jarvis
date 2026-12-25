@@ -1,5 +1,6 @@
 """All configuration in one place, read from environment variables or .env."""
 
+import re
 from pathlib import Path
 from typing import Literal, Self
 from urllib.parse import urlsplit
@@ -17,6 +18,8 @@ CONTEXT_MARGIN_TOKENS = 200
 # The instructions, what JARVIS remembers and a short question must always fit.
 MIN_PROMPT_TOKENS = 768
 MIN_SECRET_CHARS = 32
+# These addresses always mean the computer itself. No other device can use them.
+LOOPBACK_NAMES = ("127.0.0.1", "localhost", "::1")
 
 
 class Settings(BaseSettings):
@@ -30,9 +33,8 @@ class Settings(BaseSettings):
 
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
-    # Host names a browser may use to reach JARVIS. Refusing any other name stops
-    # a malicious website from pointing its own domain at this local server.
-    allowed_hosts: list[str] = ["127.0.0.1", "localhost"]
+    # The name under which your other devices reach JARVIS, for example laptop.tail1234.ts.net.
+    remote_name: str = ""
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
 
     # Everything JARVIS remembers. A relative path starts at the project folder.
@@ -68,6 +70,25 @@ class Settings(BaseSettings):
     calendar_webhook: str = ""
     sheet_webhook: str = ""
     webhook_secret: SecretStr = SecretStr("")
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """What may be in the address bar. JARVIS refuses to answer under any other name."""
+        return (*LOOPBACK_NAMES, *filter(None, [self.remote_name]))
+
+    @property
+    def reachable_from_outside(self) -> bool:
+        """Can another device reach JARVIS? Then it needs a password."""
+        return self.host not in LOOPBACK_NAMES or bool(self.remote_name)
+
+    @property
+    def log_file(self) -> Path:
+        return self.database.parent / "logs" / "jarvis.log"
+
+    @property
+    def stop_file(self) -> Path:
+        """A server without a window stops when this file appears."""
+        return self.database.with_suffix(".stop")
 
     @property
     def webhooks(self) -> dict[ActionKind, str]:
@@ -116,6 +137,15 @@ class Settings(BaseSettings):
     def _start_at_the_project(cls, path: Path) -> Path:
         return PROJECT_ROOT / path  # An absolute path stays as it is.
 
+    @field_validator("remote_name")
+    @classmethod
+    def _only_the_name(cls, name: str) -> str:
+        """Also accept the whole address, as Tailscale shows it."""
+        name = name.strip().lower().removeprefix("https://").rstrip("/").rstrip(".")
+        if name and not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)+", name):
+            raise ValueError("must be a name such as laptop.tail1234.ts.net")
+        return name
+
     @field_validator("email_webhook", "calendar_webhook", "sheet_webhook")
     @classmethod
     def _check_webhook(cls, address: str) -> str:
@@ -123,7 +153,7 @@ class Settings(BaseSettings):
         if not address:
             return ""
         parts = urlsplit(address)
-        local = parts.hostname in ("127.0.0.1", "localhost", "::1")
+        local = parts.hostname in LOOPBACK_NAMES
         if parts.scheme != "https" and not (local and parts.scheme == "http"):
             raise ValueError("must start with https://, so that nobody can read it on the way")
         if not parts.hostname or parts.username or parts.query or address.endswith("/test"):

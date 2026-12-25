@@ -5,6 +5,7 @@ from fastapi import APIRouter, status
 from backend.api.dependencies import MemoryDep
 from backend.models.memory import Memory, NewMemory, Preferences
 from backend.models.schemas import ErrorResponse
+from backend.models.text import RowId
 
 router = APIRouter(prefix="/api", tags=["memory"])
 
@@ -30,7 +31,7 @@ async def add_memory(new: NewMemory, memory: MemoryDep) -> Memory:
     status_code=status.HTTP_204_NO_CONTENT,
     responses={404: {"model": ErrorResponse}},
 )
-async def delete_memory(memory_id: int, memory: MemoryDep) -> None:
+async def delete_memory(memory_id: RowId, memory: MemoryDep) -> None:
     memory.forget(memory_id)
 
 

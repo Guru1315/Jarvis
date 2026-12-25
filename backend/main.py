@@ -9,18 +9,20 @@ from pathlib import Path
 
 import httpx2
 from fastapi import FastAPI
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend import __version__
-from backend.api import actions, chat, conversations, documents, health, memory, speech
+from backend.api import access, actions, chat, conversations, documents, health, memory, speech
 from backend.api.error_handlers import add_error_handlers
+from backend.api.guard import Guard
 from backend.api.security_headers import SecurityHeadersMiddleware
 from backend.config.settings import PROJECT_ROOT, Settings
+from backend.database.access_store import AccessStore
 from backend.database.action_store import ActionStore
 from backend.database.conversation_store import ConversationStore
 from backend.database.database import Database
 from backend.database.document_store import DocumentStore
 from backend.database.memory_store import MemoryStore
+from backend.services.access import Access
 from backend.services.actions import ActionService
 from backend.services.activepieces import Activepieces
 from backend.services.background import BackgroundWork
@@ -41,6 +43,7 @@ from backend.services.writer import Writer
 # Browsers refuse to run scripts that arrive with the wrong type.
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("text/css", ".css")
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 
 def create_app(
@@ -51,7 +54,6 @@ def create_app(
 ) -> FastAPI:
     """Create the app. Tests pass their own settings and pretend versions of everything outside."""
     settings = settings or Settings()
-    logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logging.getLogger("backend").setLevel(settings.log_level)
 
     @asynccontextmanager
@@ -73,6 +75,7 @@ def create_app(
         )
         document_service = DocumentService(settings, document_store, background)
         app.state.settings = settings
+        app.state.access = Access(settings, AccessStore(database))
         app.state.ollama = ollama
         app.state.database = database
         app.state.store = store
@@ -117,10 +120,11 @@ def create_app(
         description="A personal AI assistant that runs on your own computer.",
         lifespan=lifespan,
     )
-    app.add_middleware(SecurityHeadersMiddleware)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.allowed_hosts)
+    app.add_middleware(Guard, settings=settings)
+    app.add_middleware(SecurityHeadersMiddleware)  # Added last, so it also covers refusals.
     add_error_handlers(app)
     app.include_router(health.router)
+    app.include_router(access.router)
     app.include_router(chat.router)
     app.include_router(conversations.router)
     app.include_router(memory.router)

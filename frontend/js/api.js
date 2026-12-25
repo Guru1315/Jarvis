@@ -12,12 +12,24 @@ export class ApiError extends Error {
   }
 }
 
+const LOCAL = ["127.0.0.1", "localhost", "[::1]"];
+const isLocal = () => LOCAL.includes(globalThis.location?.hostname ?? "localhost");
+
 const serverOffline = () =>
   new ApiError({
     code: "server_offline",
     message: "The JARVIS server is not answering.",
-    hint: "Start it with: .venv\\Scripts\\python -m backend",
+    hint: isLocal()
+      ? "Start it with the JARVIS icon, or with: .venv\\Scripts\\python -m backend"
+      : "Is your computer on and awake, with JARVIS running? Is Tailscale connected on this device?",
   });
+
+let loginNeeded = () => {};
+
+/** The function is called whenever JARVIS wants to know the password. */
+export function onLoginNeeded(callback) {
+  loginNeeded = callback;
+}
 
 async function request(path, options = {}) {
   let response;
@@ -29,6 +41,7 @@ async function request(path, options = {}) {
   }
   if (response.ok) return response;
   const body = await response.json().catch(() => null);
+  if (body?.error?.code === "login_needed") loginNeeded();
   throw new ApiError(
     body?.error ?? { code: `http_${response.status}`, message: "JARVIS sent an unexpected answer." },
   );
@@ -39,6 +52,18 @@ const withJson = (method, body) => ({
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify(body),
 });
+
+export async function signIn(password) {
+  await request("/api/login", withJson("POST", { password }));
+}
+
+export async function listDevices() {
+  return (await request("/api/devices")).json();
+}
+
+export async function signOut(id) {
+  await request(`/api/devices/${id}`, { method: "DELETE" });
+}
 
 /** The latest conversations, or those that contain every word of the search. */
 export async function listConversations(search = "") {
@@ -122,7 +147,10 @@ export async function transcribe(recording, signal) {
 export async function getStatus() {
   try {
     const response = await fetch("/health/ollama", { signal: AbortSignal.timeout(STATUS_TIMEOUT_MS) });
-    return await response.json();
+    const body = await response.json();
+    if (!body.error) return body;
+    if (body.error.code === "login_needed") loginNeeded();
+    return { status: body.error.code, ...body.error };
   } catch {
     const { message, hint } = serverOffline();
     return { status: "server_offline", message, hint };

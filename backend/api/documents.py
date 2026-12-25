@@ -8,6 +8,7 @@ from fastapi import APIRouter, Header, Request, status
 from backend.api.dependencies import DocumentsDep, SettingsDep
 from backend.errors import DocumentTooLarge
 from backend.models.schemas import DocumentOut, ErrorResponse
+from backend.models.text import RowId, clean
 
 router = APIRouter(prefix="/api/documents", tags=["documents"])
 
@@ -49,7 +50,7 @@ async def add_document(
                 f"This file is larger than {settings.max_document_mb} MB.",
                 "Split it, or raise JARVIS_MAX_DOCUMENT_MB.",
             )
-    document = await documents.add(unquote(x_file_name), bytes(data))
+    document = await documents.add(clean(unquote(x_file_name)), bytes(data))
     return DocumentOut.model_validate(document, from_attributes=True)
 
 
@@ -58,6 +59,6 @@ async def add_document(
     status_code=status.HTTP_204_NO_CONTENT,
     responses={404: {"model": ErrorResponse}},
 )
-async def delete_document(document_id: int, documents: DocumentsDep) -> None:
+async def delete_document(document_id: RowId, documents: DocumentsDep) -> None:
     """Delete a document and everything JARVIS noted about it. Replies stay in their conversation."""
     documents.delete(document_id)

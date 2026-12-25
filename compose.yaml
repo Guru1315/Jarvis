@@ -1,0 +1,39 @@
+# JARVIS and Ollama together. docs/docker.md explains the first start.
+services:
+  jarvis:
+    build: .
+    image: jarvis
+    # Only this computer can reach it. Leave the 127.0.0.1 in front: without it, Docker opens the
+    # port to the whole network, past the Windows firewall.
+    ports: ["127.0.0.1:8000:8000"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Inside the container these are always the same, whatever .env says.
+      JARVIS_HOST: 0.0.0.0
+      JARVIS_PORT: 8000
+      JARVIS_DATABASE: /data/jarvis.db
+      JARVIS_SPEECH_MODEL: /models/speech
+      JARVIS_OLLAMA_URL: ${DOCKER_OLLAMA_URL:-http://ollama:11434}
+      TZ: ${TZ:-UTC}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      - data:/data
+      - models:/models
+    restart: unless-stopped
+    # JARVIS can write into its two volumes and nowhere else, and cannot gain more rights.
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  ollama:
+    image: ollama/ollama
+    volumes: ["ollama:/root/.ollama"]
+    restart: unless-stopped
+
+volumes:
+  data:
+  models:
+  ollama:

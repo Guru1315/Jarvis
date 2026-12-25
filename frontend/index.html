@@ -7,6 +7,8 @@
   <meta name="theme-color" content="#070c13">
   <title>JARVIS</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-apple-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="css/style.css">
   <script type="module" src="js/app.js"></script>
 </head>
@@ -23,6 +25,7 @@
     <symbol id="icon-trash" viewBox="0 0 24 24"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></symbol>
     <symbol id="icon-mic" viewBox="0 0 24 24"><rect x="9.5" y="4" width="5" height="10" rx="2.5"/><path d="M6 11.5a6 6 0 0 0 12 0M12 17.5V20"/></symbol>
     <symbol id="icon-document" viewBox="0 0 24 24"><path d="M7 4h7l4 4v12H7zM14 4v4h4M10 12.5h5M10 16h5"/></symbol>
+    <symbol id="icon-device" viewBox="0 0 24 24"><rect x="4" y="5" width="12" height="9" rx="1.5"/><path d="M3 18h9"/><rect x="15" y="10" width="6" height="10" rx="1.5"/></symbol>
     <symbol id="icon-email" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M4.5 7.5L12 13l7.5-5.5"/></symbol>
     <symbol id="icon-event" viewBox="0 0 24 24"><rect x="5" y="6" width="14" height="13" rx="1.5"/><path d="M5 10.5h14M9 4v4M15 4v4"/></symbol>
     <symbol id="icon-row" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 10h16M4 14.5h16M10 5v14"/></symbol>
@@ -58,14 +61,17 @@
     <button class="sidebar-link" id="actions-open" type="button" aria-haspopup="dialog">
       <svg aria-hidden="true"><use href="#icon-actions"/></svg>Actions
     </button>
-    <p class="note">Everything is saved on this computer only.</p>
+    <button class="sidebar-link" id="devices-open" type="button" aria-haspopup="dialog">
+      <svg aria-hidden="true"><use href="#icon-device"/></svg>Devices
+    </button>
+    <p class="note">Everything is saved on your computer only.</p>
   </nav>
 
   <main class="chat">
     <div class="log-scroll" id="log-scroll">
       <section class="welcome" id="welcome">
         <h1 id="greeting">Hello.</h1>
-        <p id="promise">Everything you type or say stays on this computer.</p>
+        <p id="promise">Everything you type or say stays on your computer.</p>
         <div class="suggestions" id="suggestions">
           <button type="button">Explain how the internet works, simply</button>
           <button type="button">Help me plan a productive day</button>
@@ -134,7 +140,7 @@
     <label class="switch">
       <input type="checkbox" role="switch" id="speak"><span class="track" aria-hidden="true"></span>Read replies aloud
     </label>
-    <p class="note" id="speak-note">Uses a voice built into this computer.</p>
+    <p class="note" id="speak-note">Uses a voice built into this device.</p>
     <label class="switch">
       <input type="checkbox" role="switch" id="auto-send"><span class="track" aria-hidden="true"></span>Send what I say at once
     </label>
@@ -148,7 +154,7 @@
         <svg aria-hidden="true"><use href="#icon-close"/></svg>
       </button>
     </header>
-    <p class="note">JARVIS answers from the documents you tick. It keeps their text, on this computer only, and not the files.</p>
+    <p class="note">JARVIS answers from the documents you tick. It keeps their text, on your computer only, and not the files.</p>
     <ul class="documents" id="documents-list"></ul>
     <label class="add-file">
       <input type="file" id="documents-file" accept="application/pdf,.pdf" multiple>
@@ -165,7 +171,7 @@
         <svg aria-hidden="true"><use href="#icon-close"/></svg>
       </button>
     </header>
-    <p class="note">JARVIS uses this in every conversation. It is saved on this computer only.</p>
+    <p class="note">JARVIS uses this in every conversation. It is saved on your computer only.</p>
 
     <label class="window-label" for="memory-name">What should JARVIS call you?</label>
     <input class="field" id="memory-name" type="text" maxlength="60" autocomplete="off">
@@ -194,11 +200,35 @@
         <svg aria-hidden="true"><use href="#icon-close"/></svg>
       </button>
     </header>
-    <p class="note">JARVIS only prepares these. Nothing leaves this computer until you press the button on a draft. What you approve goes through your own flows in Activepieces.</p>
+    <p class="note">JARVIS only prepares these. Nothing leaves your computer until you press the button on a draft. What you approve goes through your own flows in Activepieces.</p>
     <ul class="kinds" id="actions-kinds"></ul>
     <h3 class="window-label">What you approved</h3>
     <ul class="recent" id="actions-recent"></ul>
     <p class="window-status" id="actions-status" role="status"></p>
+  </dialog>
+
+  <dialog class="window" id="devices" closedby="any" aria-labelledby="devices-title">
+    <header>
+      <h2 id="devices-title">Devices</h2>
+      <button class="icon-button" id="devices-close" type="button" aria-label="Close">
+        <svg aria-hidden="true"><use href="#icon-close"/></svg>
+      </button>
+    </header>
+    <p class="note" id="devices-note"></p>
+    <ul class="recent devices" id="devices-list" hidden></ul>
+    <p class="window-status" id="devices-status" role="status"></p>
+  </dialog>
+
+  <dialog class="window login" id="login" closedby="none" aria-labelledby="login-title">
+    <h2 id="login-title">Sign in to JARVIS</h2>
+    <form id="login-form">
+      <label class="window-label" for="login-password">Password</label>
+      <input type="text" name="username" value="JARVIS" autocomplete="username" hidden>
+      <input class="field" id="login-password" type="password" name="password" maxlength="200" autocomplete="current-password" required>
+      <button class="primary" id="login-button" type="submit">Sign in</button>
+    </form>
+    <p class="window-status" id="login-status" role="status"></p>
+    <p class="note">You stay signed in on this device, unless you do not use it for 30 days.</p>
   </dialog>
 
   <noscript>JARVIS needs JavaScript to run.</noscript>

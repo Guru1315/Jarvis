@@ -3,18 +3,19 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field
 
 from backend.models.action import ActionKind, ActionStatus
 from backend.models.memory import Memory
+from backend.models.text import CleanText, ConversationId, RowId, SomeText
 
 
 class ChatRequest(BaseModel):
-    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)] = Field(
+    message: SomeText = Field(
         description="What you want to say to JARVIS.",
         examples=["Hello JARVIS! My name is Asha."],
     )
-    conversation_id: str | None = Field(
+    conversation_id: ConversationId | None = Field(
         default=None,
         description="Send the id from an earlier reply to continue that conversation. "
         "Leave it out to start a new one.",
@@ -25,7 +26,7 @@ class ChatRequest(BaseModel):
         description="Let the model reason before it answers. Better for hard questions, "
         "but much slower on a CPU.",
     )
-    document_ids: list[int] | None = Field(
+    document_ids: list[RowId] | None = Field(
         default=None,
         max_length=20,
         description="Answer from these documents. The conversation remembers them, so leave this "
@@ -68,7 +69,8 @@ class ActionsOut(BaseModel):
 
 class DraftChanges(BaseModel):
     # Only against floods. The service says how long each field may really be.
-    fields: dict[str, Annotated[str, Field(max_length=100_000)]] = Field(
+    fields: dict[str, Annotated[CleanText, Field(max_length=100_000)]] = Field(
+        max_length=20,
         description="Exactly what to send, with your changes.",
         examples=[{"to": "asha@example.com", "subject": "Hello", "text": "Hi Asha"}],
     )

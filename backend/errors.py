@@ -137,3 +137,38 @@ class ActionUnclear(JarvisError):
 class ForeignPage(JarvisError):
     status_code = 403
     code = "foreign_page"
+
+
+class UnknownAddress(JarvisError):
+    status_code = 400
+    code = "unknown_address"
+
+
+class LoginNeeded(JarvisError):
+    status_code = 401
+    code = "login_needed"
+
+
+class WrongPassword(JarvisError):
+    status_code = 401
+    code = "wrong_password"
+
+
+class PasswordNeeded(JarvisError):
+    status_code = 403
+    code = "password_needed"
+
+
+class TooManyAttempts(JarvisError):
+    status_code = 429
+    code = "too_many_attempts"
+
+
+class DeviceNotFound(JarvisError):
+    status_code = 404
+    code = "device_not_found"
+
+
+class RequestTooLarge(JarvisError):
+    status_code = 413
+    code = "request_too_large"

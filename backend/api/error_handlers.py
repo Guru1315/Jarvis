@@ -1,5 +1,7 @@
 """Give every error the same JSON shape: {"error": {"code", "message", "hint"}}."""
 
+import logging
+import secrets
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -8,6 +10,7 @@ from starlette.exceptions import HTTPException
 
 from backend.errors import JarvisError
 
+logger = logging.getLogger(__name__)
 
 
 def _response(
@@ -17,8 +20,12 @@ def _response(
     return JSONResponse(content, status_code=status_code, **kwargs)
 
 
-async def _jarvis_error(_: Request, error: JarvisError) -> JSONResponse:
+def error_response(error: JarvisError) -> JSONResponse:
     return JSONResponse({"error": error.to_dict()}, status_code=error.status_code)
+
+
+async def _jarvis_error(_: Request, error: JarvisError) -> JSONResponse:
+    return error_response(error)
 
 
 async def _invalid_input(_: Request, error: RequestValidationError) -> JSONResponse:
@@ -36,9 +43,17 @@ async def _http_error(_: Request, error: HTTPException) -> JSONResponse:
     )
 
 
-async def _unexpected_error(_: Request, error: Exception) -> JSONResponse:
-    # Uvicorn logs the full traceback. The caller only learns that something broke.
-    return _response(500, "internal_error", "Something went wrong inside JARVIS.")
+async def _unexpected_error(request: Request, error: Exception) -> JSONResponse:
+    # Uvicorn logs the details right after this. The caller only learns where to find them.
+    number = secrets.token_hex(3)
+    logger.error("Error %s: %s", number, type(error).__name__)
+    log_file = request.app.state.settings.log_file
+    return _response(
+        500,
+        "internal_error",
+        "Something went wrong inside JARVIS.",
+        f"The log {log_file.parent.name}/{log_file.name} has the details. Look for error {number}.",
+    )
 
 
 def add_error_handlers(app: FastAPI) -> None:

@@ -1,8 +1,10 @@
 # JARVIS
 
+[![Tests](https://github.com/Guru1315/Jarvis/actions/workflows/tests.yml/badge.svg)](https://github.com/Guru1315/Jarvis/actions/workflows/tests.yml)
+
 A personal AI assistant that runs on your own computer. Your conversations are never sent to a cloud service. The only thing that can leave your computer is an email, a calendar event or a row for a sheet that you approved yourself.
 
-**Status:** Phases 1 to 6 of 7 are complete. You can type or speak to JARVIS on a dashboard in your browser, and it can read its replies aloud. It answers questions about your PDF documents and summarises them. It saves your conversations and remembers the facts you ask it to. It prepares emails, calendar events and rows for a sheet, and carries them out when you press the button. Next come security and deployment.
+**Status:** All seven phases are complete. You can type or speak to JARVIS on a dashboard in your browser, on your computer or on your phone, and it can read its replies aloud. It answers questions about your PDF documents and summarises them. It saves your conversations and remembers the facts you ask it to. It prepares emails, calendar events and rows for a sheet, and carries them out when you press the button.
 
 ![The JARVIS dashboard: history on the left, an answer from a PDF with the page to check in the middle, and the status panel on the right](docs/dashboard.png)
 
@@ -44,7 +46,7 @@ You need [Python 3.12](https://www.python.org/downloads/), [Git](https://git-scm
 
    ```powershell
    py -3.12 -m venv .venv
-   .venv\Scripts\python -m pip install -r requirements-dev.txt
+   .venv\Scripts\python -m pip install -r requirements.lock
    ```
 
    On macOS or Linux, use `python3.12 -m venv .venv`, and `.venv/bin/python` wherever this guide says `.venv\Scripts\python`.
@@ -55,17 +57,89 @@ You need [Python 3.12](https://www.python.org/downloads/), [Git](https://git-scm
    .venv\Scripts\python scripts\get_speech_model.py
    ```
 
+**To update JARVIS later**, stop it, and run these two commands in its folder. Your conversations and settings stay:
+
+```powershell
+git pull
+```
+
+```powershell
+.venv\Scripts\python -m pip install -r requirements.lock
+```
+
+There is also a [Docker version](docs/docker.md) for a server or for people who use Docker anyway. On a normal computer you do not need it.
+
 Settings are optional. To change any, copy `.env.example` to `.env` and edit it. Git ignores `.env`, so it stays private.
 
 ## Use
 
-Start the server and leave this window open:
+Start JARVIS and leave this window open:
 
 ```powershell
 .venv\Scripts\python -m backend
 ```
 
-Then open <http://127.0.0.1:8000> in your browser. To stop the server, press Ctrl+C in its window.
+Then open <http://127.0.0.1:8000> in your browser. To stop JARVIS, press Ctrl+C in its window.
+
+### Start it like an app
+
+On Windows, JARVIS can also have an icon on your desktop and a window of its own, without a terminal:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install_windows.ps1
+```
+
+Add `-StartWithWindows` to start JARVIS each time you sign in to Windows. While it waits, it needs about 45 MB of memory and almost no processor time. The AI model is only loaded when you ask something.
+
+Closing the window does not stop JARVIS. To stop it:
+
+```powershell
+.venv\Scripts\pythonw scripts\start_jarvis.pyw --stop
+```
+
+`-Remove` instead of `-StartWithWindows` deletes the icons again. JARVIS and your data stay.
+
+### Set a password
+
+Without a password, everybody who can use this computer can open JARVIS, and no other device can. To set one:
+
+```powershell
+.venv\Scripts\python scripts\set_password.py
+```
+
+You can choose it yourself, or let JARVIS invent one that is easy to type on a phone. From then on, each device has to sign in once. It stays signed in, unless you do not use it for 30 days. **Devices** in the sidebar shows them all, and signs out the ones you lost.
+
+Forgot the password? Set a new one with the same command. That also signs out every device.
+
+### Use JARVIS on your phone
+
+Your phone can reach JARVIS on your computer from anywhere, as long as the computer is on, awake and online. Everything stays on the computer. The phone only shows the page.
+
+For the way between them, this guide uses [Tailscale](https://tailscale.com/), which connects your own devices in a private, encrypted network. It is [free for personal use](https://tailscale.com/pricing). JARVIS never becomes visible on the internet.
+
+1. [Set a password](#set-a-password) first. JARVIS refuses other devices without one.
+2. Install Tailscale [on your computer](https://tailscale.com/download/windows) and on your phone ([Android](https://tailscale.com/docs/install/android), [iPhone](https://tailscale.com/docs/install/ios)), and sign in to the same account on both.
+3. On your computer, let Tailscale pass requests on to JARVIS:
+
+   ```powershell
+   tailscale serve --bg 8000
+   ```
+
+   The first time, it shows a link where you allow encrypted (HTTPS) addresses. After that, it shows the address of your computer, for example `https://laptop.tail1234.ts.net`. It keeps working after a restart.
+4. Write this address into `.env`, and restart JARVIS:
+
+   ```ini
+   JARVIS_REMOTE_NAME=laptop.tail1234.ts.net
+   ```
+
+5. Open the address on your phone and sign in. In the browser's menu, choose **Add to Home screen** or **Install app**. JARVIS then opens like any other app, and the microphone works too.
+
+What to know:
+
+- The names of computers with an encrypted address are [listed publicly](https://tailscale.com/kb/1153/enabling-https), as for every website. If the name of your computer says too much about you, change it in Tailscale first.
+- Use `tailscale serve`, and never `tailscale funnel`: that one opens JARVIS to the whole internet.
+- Did you lose your phone? Sign it out under **Devices**, and remove it in Tailscale too.
+- To stop it: `tailscale serve reset`, and remove the line from `.env`.
 
 ### The dashboard
 
@@ -80,6 +154,7 @@ Then open <http://127.0.0.1:8000> in your browser. To stop the server, press Ctr
 | **History** | Opens an earlier conversation, or searches in all of them. The bin button deletes one, after asking you |
 | **Memory** | What JARVIS should call you, how long its replies should be, and facts to remember |
 | **Actions** | Which actions are set up, and what you approved. See [Let JARVIS act for you](#let-jarvis-act-for-you) |
+| **Devices** | Which devices are signed in. See [Set a password](#set-a-password) |
 | **Read replies aloud** | Speaks each reply while it is being written, with a voice that is installed on your computer. **Read aloud** below a reply reads only that one |
 | **Send what I say at once** | Sends your spoken message without waiting for you to check it |
 
@@ -192,7 +267,7 @@ You need a free account at [cloud.activepieces.com](https://cloud.activepieces.c
 - **Facts** are used in every conversation. Start a message with "Remember that", for example "Remember that I am vegetarian", or add facts under **Memory**. JARVIS saves the first sentence and shows you what it saved, with an **Undo** button. JARVIS never saves a fact by itself. Everything else you say stays in its own conversation.
 - **Long conversations:** the model can only read a limited amount at once. When a conversation gets too long, JARVIS writes short notes on it and reads those instead of the oldest messages. This happens in the background after a reply and keeps the processor busy for one to two minutes. A line in the conversation shows where the notes take over, and you can open it to read them. The messages themselves are always kept.
 
-Everything is in one file, `data/jarvis.db`. To make a backup, stop JARVIS and copy that file. To erase everything, stop JARVIS and delete it. Git ignores the `data` folder, so it is never uploaded.
+Everything is in one file, `data/jarvis.db`. To make a backup, stop JARVIS and copy that file. To erase everything, stop JARVIS and delete it. Git ignores the `data` folder, so it is never uploaded, and only your own Windows account may open it.
 
 ### Other ways in
 
@@ -210,7 +285,10 @@ You can also try every endpoint in your browser at <http://127.0.0.1:8000/docs>.
 
 | Request | Purpose |
 | --- | --- |
-| `GET /health` | Is JARVIS running? |
+| `GET /health` | Is JARVIS running? This works without signing in |
+| `POST /api/login` | Sign in: `{"password": "..."}`. The answer contains a key as a cookie, to send with every other request |
+| `GET /api/devices` | List the devices that are signed in |
+| `DELETE /api/devices/{id}` | Sign out a device |
 | `GET /health/ollama` | Is Ollama running, and is the model installed? Returns 200 if ready and 503 if not |
 | `POST /api/chat` | Send a message and get the whole reply at once |
 | `POST /api/chat/stream` | Send a message and get the reply word by word |
@@ -294,8 +372,25 @@ The dashboard shows what went wrong, what to do about it and a **Try again** but
 | `action_not_waiting` | The draft was already sent or discarded | Ask for a new one |
 | `action_not_found` | Unknown draft | Its conversation was deleted |
 | `draft_too_long` | The email is too long for the model to rewrite | Change it by hand in the draft |
-| `foreign_page` | Another website tried to approve a draft | Nothing was sent. Use the JARVIS page |
+| `foreign_page` | Another website tried to use JARVIS | Nothing happened. Use the JARVIS page |
+| `login_needed` | This device is not signed in | Enter your password |
+| `wrong_password` | Not the password | Try again, or [set a new one](#set-a-password) |
+| `too_many_attempts` | Several wrong passwords in a row | Wait as long as the message says |
+| `password_needed` | Another device wants to use JARVIS, but there is no password | [Set a password](#set-a-password) |
+| `device_not_found` | This device is not signed in any more | Nothing |
+| `unknown_address` | JARVIS does not know the name in the address bar | Write it into `.env` as `JARVIS_REMOTE_NAME`, if it is yours |
+| `request_too_large` | More than 1 MB, without being a file | Send less at once |
+| `internal_error` | A mistake in JARVIS | Look for the number from the message in the log, see below |
 | `invalid_input` | The request is malformed | See <http://127.0.0.1:8000/docs> |
+
+**The log** is in `data/logs/jarvis.log`. It says what happened and when, and it leaves out what you wrote, said or searched for. So you can show it to somebody who helps you.
+
+If your phone cannot reach JARVIS, check these:
+
+- The computer is on and awake, and JARVIS is running there. Windows sends laptops to sleep after a while: see **Settings > System > Power & battery**.
+- Tailscale is connected on both devices, with the same account.
+- `tailscale serve status` on the computer shows `http://127.0.0.1:8000`.
+- The name in `JARVIS_REMOTE_NAME` is the one in the address bar of your phone.
 
 If an action shows **Not done**, open the flow in Activepieces and look at its latest run. The usual reasons are:
 
@@ -316,15 +411,19 @@ If JARVIS does not hear you, check these:
 - The right microphone is chosen in the browser's settings.
 - The address is `http://127.0.0.1:8000` or `http://localhost:8000`. Browsers block the microphone on other addresses without encryption.
 
-If port 8000 is already taken, set `JARVIS_PORT` in `.env`. For the terminal chat, set `JARVIS_SERVER` to the new address.
+If port 8000 is already taken, set `JARVIS_PORT` in `.env`, and use the same number for `tailscale serve`. For the terminal chat, set `JARVIS_SERVER` to the new address.
 
 ## Test
+
+```powershell
+.venv\Scripts\python -m pip install -r requirements-dev.txt
+```
 
 ```powershell
 .venv\Scripts\python -m pytest
 ```
 
-This takes less than a minute and needs neither Ollama nor the speech model. The tests use their own temporary database, never yours. To test the real model:
+This takes about a minute and needs neither Ollama nor the speech model. The tests use their own temporary database, never yours. To test the real model:
 
 ```powershell
 .venv\Scripts\python -m pytest -m live
@@ -336,10 +435,17 @@ To test the dashboard's JavaScript, you need [Node.js](https://nodejs.org/). JAR
 node --test "tests/frontend/*.test.mjs"
 ```
 
+After every push, GitHub runs these tests on Windows, Linux and macOS, builds and checks the Docker version, and looks for known security problems in the packages that JARVIS uses.
+
+## Security
+
+[SECURITY.md](SECURITY.md) explains what JARVIS protects you from, what it does not, and how to report a problem.
+
 ## Limits for now
 
-- The database is not encrypted. Anyone who can open files in your Windows account can read it.
-- There is no login. JARVIS only listens on your own computer, and should stay that way until Phase 7.
+- The database is not encrypted. Anyone who can open files in your Windows account can read it, with or without the password of JARVIS. If the laptop itself could be stolen, turn on [device encryption](https://support.microsoft.com/en-us/windows/device-encryption-in-windows-cf7e2b6f-3e70-4882-9532-18633605b7df) in Windows.
+- JARVIS is made for one person. Everybody who knows the password sees everything.
+- On a phone, JARVIS was tested with the browser of a computer that behaved like a phone, and with a stand-in for Tailscale.
 - A 4B model makes mistakes. Check anything important.
 - It cannot browse the web or open files other than the PDFs you add.
 - It can send emails and add events and rows. It cannot read your mailbox, calendar or sheet, attach files, repeat an event, add an all-day event, or do something later by itself.
@@ -360,12 +466,16 @@ node --test "tests/frontend/*.test.mjs"
 4. **Voice** (done): speak to JARVIS and listen to it, on your own computer
 5. **Documents** (done): questions about your PDFs, and summaries
 6. **Automation** (done): emails, calendar events and sheet rows through Activepieces, each with your approval
-7. Security and deployment
+7. **Security and deployment** (done): a password, your phone, a desktop icon, a log, Docker, and automatic tests
 
 ## Credits
 
 The search model is [Arctic Embed S](https://huggingface.co/Snowflake/snowflake-arctic-embed-s) by Snowflake, licensed under Apache 2.0. Ollama downloads it.
 
 The speech model is [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) by NVIDIA, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) project converted it to a smaller format. It is downloaded from there and is not part of this repository.
+
+## Licence
+
+[MIT](LICENSE): you may use, change and share JARVIS, also in your own projects, as long as you keep the licence text. The models have their own licences, see above.
 
 [docs/architecture.md](docs/architecture.md) explains how the code is organised and why.

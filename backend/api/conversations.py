@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, status
 
 from backend.api.dependencies import StoreDep
 from backend.models.schemas import ConversationOut, ConversationSummary, ErrorResponse
+from backend.models.text import CleanText, ConversationId
 
 router = APIRouter(
     prefix="/api/conversations",
@@ -18,7 +19,7 @@ router = APIRouter(
 async def list_conversations(
     store: StoreDep,
     search: Annotated[
-        str, Query(max_length=200, description="Only conversations that contain all these words.")
+        CleanText, Query(max_length=200, description="Only conversations that contain all these words.")
     ] = "",
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
 ) -> list[ConversationSummary]:
@@ -30,10 +31,10 @@ async def list_conversations(
 
 
 @router.get("/{conversation_id}")
-async def get_conversation(conversation_id: str, store: StoreDep) -> ConversationOut:
+async def get_conversation(conversation_id: ConversationId, store: StoreDep) -> ConversationOut:
     return ConversationOut.model_validate(store.get(conversation_id), from_attributes=True)
 
 
 @router.delete("/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_conversation(conversation_id: str, store: StoreDep) -> None:
+async def delete_conversation(conversation_id: ConversationId, store: StoreDep) -> None:
     store.delete(conversation_id)

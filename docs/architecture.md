@@ -5,7 +5,8 @@
 ```mermaid
 flowchart LR
     You -->|message| Page["frontend/<br>the dashboard"]
-    Page -->|request| API["api/<br>checks the request"]
+    Page -->|request| Guard["api/guard.py<br>may this request come in?"]
+    Guard --> API["api/<br>checks the content"]
     API --> Chat["services/chat_service.py<br>runs the conversation"]
     Chat <-->|history, facts| Store["database/<br>one SQLite file"]
     Chat --> Context["services/context.py<br>chooses what the model reads"]
@@ -32,8 +33,9 @@ flowchart LR
 | `backend/database/` | Saves conversations, documents, facts and preferences in SQLite |
 | `backend/models/` | The shape of the data |
 | `backend/config/` | Settings and the instructions that give JARVIS its character |
-| `scripts/` | The terminal chat, and the download of the speech model |
+| `scripts/` | The password, the desktop icon, the terminal chat, and the download of the speech model |
 | `tests/` | Automated tests with a pretend Ollama and a pretend speech model, plus a few with the real model |
+| `.github/` | Runs the tests on GitHub's computers after every push |
 
 Each part only knows the one next to it. The dashboard uses the same endpoints as the terminal chat, and only `backend/database/` contains SQL.
 
@@ -73,6 +75,7 @@ Inside `frontend/js/`, each file has one job as well:
 | `documents.js` | The Documents window, and the documents that a conversation is about |
 | `memory.js` | The Memory window |
 | `actions.js` | The drafts in a conversation, and the Actions window |
+| `access.js` | Signing in, and the Devices window |
 | `dictation.js` | Speaking instead of typing, from the press of the button to the text |
 | `microphone.js`, `recorder-worklet.js` | Record sound and notice when you have finished speaking |
 | `voice.js` | Reads replies aloud |
@@ -97,6 +100,12 @@ Inside `frontend/js/`, each file has one job as well:
 **Webhooks.** A webhook is a web address that starts something when it receives a message. Each flow in Activepieces has one. JARVIS sends the approved action there, and the flow passes it on to Gmail, the calendar or the sheet.
 
 **Signatures.** Anyone who learns the address of a webhook could send messages to it. So JARVIS adds a signature: a number calculated from the message and a secret that only JARVIS and your flows know (HMAC with SHA-256). Activepieces calculates it again and compares. A changed message, or one from somebody else, does not match. The secret itself is never sent.
+
+**Hashes.** A hash is calculated from a text, but the text cannot be calculated from the hash. JARVIS saves the hash of your password, and compares hashes when you sign in. So the database never contains the password.
+
+**Cookies.** A browser cannot remember that you signed in. Instead JARVIS gives it a cookie with a long random key, and the browser sends it with each request, like a ticket.
+
+**Containers.** A container is a closed box with a program and everything it needs. It runs the same way everywhere, and cannot reach the rest of the computer.
 
 **Async.** While one request waits for the model, the server can still answer others, such as health checks.
 
@@ -333,6 +342,56 @@ The recording exists only in memory: first in the page, then for a moment in the
 
 Some browsers offer voices that send the text to a cloud service. `voice.js` only uses voices that the browser marks as local. It reads each sentence as soon as the model has finished writing it, so you do not wait for the whole reply.
 
-### Safe by default
+### One guard in front of everything
 
-JARVIS listens only on `127.0.0.1` and refuses requests addressed to any other host name, which stops a malicious website from reaching it through your browser. Adding a document needs a special header that a browser does not let other websites send. Messages, file names and documents are never written to the log.
+Each request first meets `guard.py`. It asks four questions:
+
+1. **Is the name in the address one of ours?** A malicious website can point its own name at `127.0.0.1`. The browser then thinks that JARVIS belongs to that website.
+2. **Does it come from the JARVIS page?** Browsers send this along (`Sec-Fetch-Site` and `Origin`), and a page cannot fake it.
+3. **Is this device signed in?** Only if there is a password.
+4. **Is it a sensible size?**
+
+The alternative was a check at every single address. Then a new one is open until somebody remembers to add the check. Here everything under `/api` is locked from the start, and a test goes through all addresses to make sure of it.
+
+Before this was built, the running JARVIS was attacked in 35 ways. Reading or changing data from another website was already impossible. But a website could make JARVIS load its speech model, a request of 60 MB was read completely, and six kinds of malformed input ended in an internal error. All of these are tests now.
+
+### A password only when it is needed
+
+On a computer that only you use, a password protects from nobody: whoever can open the page could also open the database. So it is optional there. It is required as soon as another device can reach JARVIS. JARVIS then refuses to start without one, instead of only warning about it.
+
+With a password, this computer has to sign in as well. It would be nice to leave it out, but requests from your phone arrive through Tailscale, which runs on this computer. For JARVIS they look the same as your own. The difference is only in a few headers, and that is too little to rely on.
+
+- **scrypt** turns the password into a hash. It takes about half a second to a second and 64 MB for each try on purpose. You notice it once, and somebody who tries millions of passwords notices it each time. It comes with Python. The strength is the one that [OWASP recommends](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+- **Fifteen characters, and no rule about symbols.** This follows the current [guidelines of NIST](https://pages.nist.gov/800-63-4/sp800-63b.html). Length helps more than a symbol that everybody puts at the end.
+- **Waiting after wrong passwords** applies to everybody together and not to one address, because all requests from other devices arrive from the same one. Devices that are already signed in do not notice it.
+- **A key for each device.** It is a random text, saved as a hash. That makes it possible to sign out a lost phone and nothing else. The browser hides it from scripts, never sends it to other websites, and from another device only over an encrypted connection.
+
+### The way to your phone
+
+| Option | Why (not) |
+| --- | --- |
+| Open JARVIS to the Wi-Fi at home | Works only at home. Without encryption, others in the network could read along, and browsers do not allow the microphone |
+| Open a port to the internet | Everybody could try to get in. Many internet providers do not allow it either |
+| Move JARVIS to a rented server | Your data would leave your computer, and a server that is fast enough for the model costs money |
+| **Tailscale** | **An encrypted network of your own devices, from anywhere, with a real certificate. JARVIS itself keeps listening on `127.0.0.1` only** |
+
+JARVIS does not depend on Tailscale. It only needs something on the same computer that passes requests on with encryption, and the name in `JARVIS_REMOTE_NAME`.
+
+One detail cost a test run: a web server normally closes an unused connection after 5 seconds. Tailscale keeps it for 90, and could send a request into a connection that is just being closed. JARVIS now keeps it for 120.
+
+### A log that you can show to others
+
+JARVIS writes down what happened, how long it took and what went wrong, but never what you wrote. Two things need care:
+
+- **Addresses.** The web server would log each one, with what you searched for in it. JARVIS turns this off.
+- **Errors.** Python likes to quote the text that caused an error. JARVIS keeps the place of the error, and leaves the message out for the kinds that quote.
+
+An unexpected error gets a number. The page shows it, and the log has the same one.
+
+### No window, no Ctrl+C
+
+Started from the desktop icon, JARVIS has no window. Something else has to stop it. A secret web address would be one more door to guard. So `start_jarvis.pyw --stop` creates a small file in the data folder, and JARVIS looks for it once a second. Whoever may write there owns the data anyway.
+
+### Docker for servers, not for this laptop
+
+On Windows, Docker runs a complete Linux system next to Windows and needs several GB of memory for it, exactly what the model needs too. JARVIS runs there directly instead. The container is for servers and for people who use Docker anyway. GitHub builds and checks it, so it does not have to be installed for that.

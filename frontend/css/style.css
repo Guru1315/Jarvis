@@ -24,7 +24,7 @@
 [data-state="thinking"] { --signal: var(--amber); }
 [data-state="offline"] { --signal: var(--red); }
 [data-state="listening"], [data-state="understanding"] { --signal: var(--green); }
-[data-state="connecting"] { --signal: var(--muted); }
+[data-state="connecting"], [data-state="locked"] { --signal: var(--muted); }
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -343,6 +343,11 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: roun
 .kinds .title, .recent .title { display: block; font-size: .9375rem; line-height: 1.4; }
 .kinds .meta, .recent .meta { display: block; font-size: .8125rem; line-height: 1.4; color: var(--muted); }
 .recent .empty { font-size: .9375rem; color: var(--muted); }
+.devices { margin-top: 1rem; }
+.devices li > span { flex: 1; }
+.login { max-width: 24rem; }
+.login h2 { margin: 0; }
+.login .primary { margin-top: 1rem; }
 
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.25rem 0 0; padding: 0; border: 0; }
 .choices label { position: relative; padding: .375rem .875rem; border: 1px solid var(--line-strong); border-radius: .5rem; font-size: .9375rem; cursor: pointer; }
