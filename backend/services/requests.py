@@ -9,7 +9,7 @@ from collections.abc import Collection, Iterable
 
 from backend.models.action import ActionKind
 
-_POLITE = (
+POLITE = (
     r"(?:(?:hey|hi|hello|ok|okay|now|then|and|also|please|jarvis|yes|great|thanks|"
     r"(?:can|could|would|will) you|(?:i (?:want|need)|i'd like|i would like) you to|"
     r"let's)[\s,.!]+)*"
@@ -33,7 +33,7 @@ _EMAIL_REQUESTS = (
     r"that (?:i|we|he|she|they|it|there|the|my|our|his|her|their)\b",
 )
 _WRITES_TO_AN_ADDRESS = re.compile(
-    rf"{_POLITE}(?:send|forward|write|draft|compose|reply|answer|tell|ask|inform|invite|let)\b",
+    rf"{POLITE}(?:send|forward|write|draft|compose|reply|answer|tell|ask|inform|invite|let)\b",
     re.IGNORECASE,
 )
 
@@ -60,7 +60,7 @@ _SHEET_REQUESTS = (
     r".*\b(?:(?:spread|google )?sheet|expenses?(?: list)?)\b",
 )
 _PATTERNS: dict[ActionKind, re.Pattern[str]] = {
-    kind: re.compile(rf"{_POLITE}(?:{'|'.join(requests)})", re.IGNORECASE)
+    kind: re.compile(rf"{POLITE}(?:{'|'.join(requests)})", re.IGNORECASE)
     for kind, requests in (
         ("email", _EMAIL_REQUESTS), ("event", _CALENDAR_REQUESTS), ("row", _SHEET_REQUESTS)
     )
@@ -71,7 +71,7 @@ _SECOND_REQUEST = re.compile(r"(?:,? (?:and|then|and then|and also|so)|[.,;!]) "
 _LEANS_ON_THE_REST = re.compile(r"\b(?:it|this|them|these|those)\b", re.IGNORECASE)
 
 _CHANGES = re.compile(
-    rf"{_POLITE}(?:(?:no|actually|hmm|wait)[\s,.]+)*(?:please )?"
+    rf"{POLITE}(?:(?:no|actually|hmm|wait)[\s,.]+)*(?:please )?"
     r"(?:make|change|call|name|rename|correct|rewrite|shorten|add|remove|replace|mention|"
     r"say|use|move|set|put|include|"
     r"leave out|take out|drop|sign|start|end|begin|send|"
@@ -87,7 +87,7 @@ _ABOUT_THE_DRAFT = re.compile(
 MOST_CHARS_OF_A_CHANGE = 300
 # "It was 95 rupees", "No, on Wednesday", "5 pm": a detail alone can correct a draft.
 _CORRECTS = re.compile(
-    rf"{_POLITE}(?:(?:no|nope|oh|sorry|actually|wait|rather|better|hmm)[\s,.]+)*"
+    rf"{POLITE}(?:(?:no|nope|oh|sorry|actually|wait|rather|better|hmm)[\s,.]+)*"
     r"(?:it|its|it's|that|that's|the|his|her|their|at|on|for|to|from|i mean|i meant|"
     r"make|only|just|not|an hour|half an|\d|₹|\$|€|£|rs|today|tomorrow|tonight|next|"
     r"(?:mon|tues|wednes|thurs|fri|satur|sun)day|\S+@)",
@@ -120,13 +120,13 @@ _EARLIER_TEXT = (
     r"letter|translation|notes|steps|version|story|explanation|table))"
 )
 _PASSES_ON = re.compile(
-    rf"{_POLITE}(?:{_MAIL}|send|forward|share) {_EARLIER_TEXT}\b"
+    rf"{POLITE}(?:{_MAIL}|send|forward|share) {_EARLIER_TEXT}\b"
     r"(?! (?:i|we|he|she|they|you|my|our|the)\b)"
-    rf"|{_POLITE}(?:send|write|{_MAIL})\b.* with {_EARLIER_TEXT}[.!]?$",
+    rf"|{POLITE}(?:send|write|{_MAIL})\b.* with {_EARLIER_TEXT}[.!]?$",
     re.IGNORECASE,
 )
 _ONLY_PASSES_ON = re.compile(
-    rf"{_POLITE}(?:{_MAIL}|send|forward|share|write)"
+    rf"{POLITE}(?:{_MAIL}|send|forward|share|write)"
     rf"(?: {_EARLIER_TEXT}| an? {_MAIL}| with {_EARLIER_TEXT}| (?:to|for) \S+@\S+"
     r"| (?:to|for) (?:(?:my|the|our) )?[\w'-]+| (?:by|via|as an?|in an?) e-?mail| please| now| too"
     r"| as well| instead)+[\s.!]*",

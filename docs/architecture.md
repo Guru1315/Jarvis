@@ -17,6 +17,8 @@ flowchart LR
     Search -->|compares meanings| Ollama
     You -->|voice| Page
     API --> Speech["services/speech.py<br>turns speech into text"]
+    Chat --> Computer["services/computer.py<br>opens, locks, changes the volume"]
+    Computer --> Windows["services/windows.py<br>the few functions of Windows"]
     Chat --> Drafter["services/drafter.py<br>prepares emails, events and rows"]
     Drafter --> Writer
     Page -->|you press the button| Actions["services/actions.py<br>checks and carries out"]
@@ -63,6 +65,9 @@ Actions are divided in the same way:
 | `draft_replies.py` | What JARVIS says about drafts |
 | `actions.py` | Checks a draft that you approved, and makes sure that it runs only once |
 | `activepieces.py` | The only file that sends something to the internet |
+| `computer_requests.py` | Decides whether a message is a command for this computer |
+| `computer.py` | Finds what you want to open, and carries out commands from a fixed list |
+| `windows.py` | The only file that changes something on this computer |
 
 Inside `frontend/js/`, each file has one job as well:
 
@@ -287,6 +292,19 @@ A webhook address must use `https`, and JARVIS does not follow a redirect to som
 Activepieces is open source and can also run on your own computer, but that needs Docker, which takes up several GB of disk space and memory next to the model. The cloud version needs nothing. The price is that the text of an approved action passes through its servers. For an email that goes through Google anyway, this seemed acceptable. Nothing else is sent there: no conversation, no document, no saved fact.
 
 JARVIS only knows three webhook addresses, so you can move the flows to your own server later and change nothing but `.env`.
+
+### A fixed list instead of a clever agent
+
+Many assistants let the model control the mouse and the keyboard. It looks impressive, but a small model misunderstands often, and speech recognition mishears. Then a wrong word could delete a file.
+
+JARVIS only knows a short list of commands. Each one is a function in `windows.py` that does one fixed thing. What you say never becomes part of a command line: "Open Chrome" only looks for this name in the list of your Start menu, and opens the entry it finds. If several fit, JARVIS asks.
+
+- **At once or with a button?** Opening something, the volume, the player and the lock happen at once, because you can undo them. After sleep, restart or shutdown you cannot reach JARVIS from your phone any more. So these three wait for the button, like an email.
+- **No `/f` at shutdown.** Windows closes all programs by force as soon as `shutdown` gets a waiting time, and unsaved work is lost. This is only [a remark in the documentation](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/shutdown). So JARVIS waits for five seconds itself, and then calls it without one. A test makes sure of it.
+- **Sleep has two kinds.** Many new laptops have [Modern Standby](https://learn.microsoft.com/en-us/windows-hardware/design/device-experiences/modern-standby) and fall asleep when their display goes off. JARVIS asks Windows which kind it is.
+- **An honest answer.** JARVIS reads the volume back after it has changed it. For the player it only says that it pressed the key, because it cannot know what the player made of it.
+
+The model takes no part in this. If it claims that it opened or locked something, JARVIS adds that nothing happened.
 
 ### Why there is no agent framework
 

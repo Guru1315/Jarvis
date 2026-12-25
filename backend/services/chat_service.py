@@ -18,6 +18,7 @@ from backend.models.document import Document, Passage, Prompt
 from backend.models.memory import Memory
 from backend.models.schemas import ActionOut, ChatRequest, ChatResponse, ReplyStats, Source
 from backend.services.background import BackgroundWork
+from backend.services.computer import Computer, Step, power_draft
 from backend.services.context import ContextBuilder
 from backend.services.document_search import DocumentSearch
 from backend.services.documents import DocumentService
@@ -26,7 +27,9 @@ from backend.services.draft_replies import (
     PRESS_THE_BUTTON,
     draft_to_change,
     introduce,
+    introduce_power,
     set_right,
+    set_right_about_the_computer,
 )
 from backend.services.drafter import Drafter
 from backend.services.evidence import find_evidence
@@ -65,6 +68,8 @@ class Turn:
     # What this message asked JARVIS to prepare, and the draft it wants to change. Usually nothing.
     actions: tuple[ActionKind, ...] = ()
     changes: Action | None = None
+    # What this message wants from this computer, such as "Open YouTube". Usually nothing.
+    commands: tuple[Step, ...] = ()
     # "Yes, send it" gets a fixed answer: only the button can do that.
     points_to_button: bool = False
 
@@ -91,6 +96,7 @@ class ChatService:
         search: DocumentSearch,
         overview: Overview,
         drafter: Drafter,
+        computer: Computer,
         background: BackgroundWork,
     ) -> None:
         self._settings = settings
@@ -102,6 +108,7 @@ class ChatService:
         self._search = search
         self._overview = overview
         self._drafter = drafter
+        self._computer = computer
         self._background = background
         # The conversations in which a reply is being written right now.
         self._answering: set[str] = set()
@@ -125,8 +132,10 @@ class ChatService:
             document_ids = conversation.document_ids if conversation else []
         documents = tuple(self._documents.get(document_ids))
         fact = fact_to_remember(request.message)
+        commands = () if fact else await self._computer.understand(request.message, bool(documents))
         shown = _drafts_shown(conversation) if conversation else ()
-        actions, changes = self._wanted_actions(request.message, shown) if not fact else ((), None)
+        fixed = fact or commands
+        actions, changes = ((), None) if fixed else self._wanted_actions(request.message, shown)
         notes = conversation.notes if conversation else ""
         # The words around the passages need room as well.
         searches = bool(documents) and not actions
@@ -141,7 +150,10 @@ class ChatService:
             self._refuse_if_answering(conversation.id)
         if fact:
             self._memory.check(fact)
-        support = await self._writer.thinking_support()
+        # A command for this computer needs no model, so it also works while Ollama is off.
+        support = (
+            ThinkingSupport(False, False) if commands else await self._writer.thinking_support()
+        )
 
         # Nothing is saved until every check has passed.
         saved, is_new = self._memory.remember(fact) if fact else (None, False)
@@ -154,6 +166,7 @@ class ChatService:
             saved_memory=saved if is_new else None,
             actions=actions,
             changes=changes,
+            commands=commands,
             points_to_button=bool(shown) and approves(request.message),
         )
 
@@ -179,13 +192,29 @@ class ChatService:
         self._answering.add(turn.conversation_id)
         try:
             # The computer can only do one heavy thing at a time, so everything else waits.
-            drafting = turn.actions or turn.points_to_button
-            writing = self._prepare_drafts(turn) if drafting else self._write_reply(turn)
+            if turn.commands:
+                writing = self._control_computer(turn)
+            elif turn.actions or turn.points_to_button:
+                writing = self._prepare_drafts(turn)
+            else:
+                writing = self._write_reply(turn)
             async with self._background.on_hold(), aclosing(writing) as parts:
                 async for part in parts:
                     yield part
         finally:
             self._answering.discard(turn.conversation_id)
+
+    async def _control_computer(self, turn: Turn) -> AsyncIterator[ReplyPart]:
+        """Do what you said, at once. What would switch JARVIS off waits for your button."""
+        started = time.perf_counter()
+        conversation = self._store.get(turn.conversation_id)
+        conversation.document_ids = [document.id for document in turn.documents]
+        answer = await self._computer.run(turn.commands)
+        draft = power_draft(turn.commands)
+        if draft:
+            answer = f"{answer} {introduce_power(draft.fields['command'])}".lstrip()
+        yield ReplyPart("token", answer)
+        yield self._save_fixed_reply(turn, conversation, answer, [draft] if draft else [], started)
 
     async def _prepare_drafts(self, turn: Turn) -> AsyncIterator[ReplyPart]:
         """Prepare what you asked for and show it. Only ActionService can carry it out."""
@@ -202,14 +231,26 @@ class ChatService:
                 )
             )
         answer = introduce(drafts, changed=bool(turn.changes)) if drafts else PRESS_THE_BUTTON
+        done = self._save_fixed_reply(turn, conversation, answer, drafts, started)
+        logger.info("Prepared %d drafts in %.1fs", len(drafts), done.response.stats.seconds)
+        yield done
+
+    def _save_fixed_reply(
+        self,
+        turn: Turn,
+        conversation: Conversation,
+        answer: str,
+        drafts: Sequence[Draft],
+        started: float,
+    ) -> ReplyPart:
+        """For a reply that JARVIS itself wrote, and not the model."""
         history_messages = len(conversation.messages) - conversation.context_start
         actions = self._store.add_turn(
             conversation, turn.question, answer, drafts=drafts, replaces=turn.changes
         )
         self._background.start(conversation.id)
         seconds = round(time.perf_counter() - started, 2)
-        logger.info("Prepared %d drafts in %.1fs", len(drafts), seconds)
-        yield ReplyPart(
+        return ReplyPart(
             "done",
             response=ChatResponse(
                 conversation_id=conversation.id,
@@ -277,9 +318,12 @@ class ChatService:
                         raise OllamaFailed("The model returned an empty reply.", "Try rephrasing.")
 
             sources = find_evidence(answer, passages)
-            if self._settings.webhooks and (
-                correction := set_right(answer, _drafts_shown(conversation))
-            ):
+            correction = ""
+            if self._settings.webhooks:
+                correction = set_right(answer, _drafts_shown(conversation))
+            if not correction and self._computer.ready:
+                correction = set_right_about_the_computer(answer)
+            if correction:
                 correction = f"\n\n{correction}"
                 answer = answer.rstrip() + correction
                 yield ReplyPart("token", correction)

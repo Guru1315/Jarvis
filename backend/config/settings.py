@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     sheet_webhook: str = ""
     webhook_secret: SecretStr = SecretStr("")
 
+    # Commands such as "Open YouTube" or "Lock my laptop" for the computer that JARVIS runs on.
+    # Only on Windows. Everybody who is signed in to JARVIS can use them.
+    control_computer: bool = False
+
     @property
     def names(self) -> tuple[str, ...]:
         """What may be in the address bar. JARVIS refuses to answer under any other name."""

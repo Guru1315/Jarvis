@@ -18,7 +18,7 @@ from pydantic import ValidationError
 
 from backend.config.settings import PROJECT_ROOT, Settings
 from backend.main import create_app
-from backend.models.action import Action
+from backend.models.action import ACTION_KINDS, Action
 from backend.services.activepieces import SIGNATURE_HEADER
 from backend.services.draft_replies import draft_to_change, set_right
 from backend.services.requests import (
@@ -283,7 +283,7 @@ def test_normal_messages_are_answered_as_before(client, ollama, flows):
 def test_nothing_is_prepared_if_it_is_not_set_up(settings, ollama, flows):
     with start(settings, ollama, flows) as client:
         assert ask(client, ASHA)["actions"] == []
-        assert client.get("/api/actions").json()["ready"] == dict.fromkeys(READY, False)
+        assert client.get("/api/actions").json()["ready"] == dict.fromkeys(ACTION_KINDS, False)
         assert "calendar" not in ollama.chat_requests[-1]["messages"][0]["content"]
 
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { describeAction, describeWhen, KINDS } from "../../frontend/js/actions.js";
+import { describeAction, describeWhen, KINDS, POWER } from "../../frontend/js/actions.js";
 
 test("a date is shown in words, because 05/01 is easy to misread", () => {
   assert.equal(describeWhen({ date: "2027-01-05" }), "Tuesday 5 January 2027");
@@ -24,11 +24,14 @@ test("each action fits on one line", () => {
   assert.equal(describeAction({ kind: "email", fields: { to: "asha@example.com", subject: "Late" } }), "Late, to asha@example.com");
   assert.equal(describeAction({ kind: "row", fields: { date: "2026-12-24", text: "Tea", amount: "" } }), "Tea");
   assert.equal(describeAction({ kind: "row", fields: { date: "2026-12-24", text: "Tea", amount: "90" } }), "Tea, 90");
+  assert.equal(describeAction({ kind: "computer", fields: { command: "shut down" } }), "Shut down");
 });
 
 test("every kind has the texts that its card needs", () => {
   for (const kind of Object.values(KINDS)) {
     for (const text of [kind.name, kind.button, kind.sending, kind.done, kind.example, kind.whereToLook]) assert.ok(text);
-    assert.ok(kind.fields.length >= 3);
+    assert.ok(kind.fields.length >= 3 || kind === KINDS.computer);
   }
+  assert.deepEqual(Object.keys(POWER), ["sleep", "restart", "shut down"]);
+  for (const { button, advice } of Object.values(POWER)) assert.ok(button && advice);
 });

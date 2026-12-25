@@ -21,11 +21,16 @@ class ContextBuilder:
     """Puts together what the model reads: instructions, memory, history and the question."""
 
     def __init__(
-        self, settings: Settings, memory: MemoryService, today: Callable[[], date] = date.today
+        self,
+        settings: Settings,
+        memory: MemoryService,
+        today: Callable[[], date] = date.today,
+        controls_computer: bool = False,
     ) -> None:
         self._settings = settings
         self._memory = memory
         self._today = today
+        self._controls_computer = controls_computer
 
     def room_for_history(self, notes: str, question: str, think: bool) -> int:
         """Tokens left for earlier messages. Less than zero if the question does not fit."""
@@ -58,6 +63,7 @@ class ContextBuilder:
             self._memory.facts_for_model(),
             notes,
             tuple(self._settings.webhooks),
+            self._controls_computer,
         )
 
 

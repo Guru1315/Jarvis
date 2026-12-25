@@ -20,6 +20,7 @@ Only the newest version gets corrections.
 | **A website that points its own name at your computer** ([DNS rebinding](https://en.wikipedia.org/wiki/DNS_rebinding)) | JARVIS only answers under the names it knows |
 | **Text that contains code**, from the model or a document | The page inserts it as plain text. As a second lock, the browser only runs scripts from JARVIS itself |
 | **Instructions hidden in a document** | They can lead to a wrong answer. They cannot make JARVIS act: only your own message leads to a draft, and only your button carries it out |
+| **A command for your computer that you did not give** | Only your own message can be a command, never a document or the model. The list of commands is fixed, and none of them deletes, types, closes programs or runs something that a message names. Sleep, restart and shutdown need your button. All of it is off until you turn it on |
 | **Somebody who finds the address of your Activepieces flow** | Each message has a signature that needs your secret |
 | **Another account on the same computer** | Only your own account may open the `data` folder. If a version before 0.7 made the folder, run `scripts\install_windows.ps1` once |
 | **A manipulated package** | `requirements.lock` holds the checksum of every package. A different file is refused. GitHub looks for known problems every week |
@@ -27,7 +28,7 @@ Only the newest version gets corrections.
 ## What it does not protect you from
 
 - **Somebody who uses your computer while you are signed in to Windows**, or a harmful program that runs there. They can read the same files as you. Lock the screen, and turn on device encryption in Windows, in case the laptop is stolen.
-- **Somebody who knows the password.** JARVIS is made for one person and has no accounts with different rights.
+- **Somebody who knows the password.** JARVIS is made for one person and has no accounts with different rights. If you have turned on [control of your computer](README.md#control-your-computer), this person can also open programs, lock the computer and shut it down.
 - **Wrong answers.** The model makes mistakes. Read a draft before you approve it.
 - **What you approve.** An approved email, event or row passes through Activepieces and Google.
 - **What you allow Activepieces to do with your Google account.** It first asks for more than JARVIS uses, such as reading and changing all emails. You can remove these permissions before you connect. The [README](README.md#set-it-up) explains how.

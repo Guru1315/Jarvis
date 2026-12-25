@@ -1,10 +1,11 @@
-"""Something JARVIS can do outside this computer, once you have approved it."""
+"""Something JARVIS can do once you have approved it."""
 
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Literal, get_args
 
-ActionKind = Literal["email", "event", "row"]
+# The first three go through Activepieces. "computer" is sleep, restart or shutdown.
+ActionKind = Literal["email", "event", "row", "computer"]
 ACTION_KINDS: tuple[ActionKind, ...] = get_args(ActionKind)
 
 # waiting:   a draft. Nothing has happened yet.
@@ -47,6 +48,11 @@ class Action:
             "unknown": "unclear, it may or may not have been carried out",
             "discarded": "discarded, it was not carried out",
         }[self.status]
-        name = {"email": "Email", "event": "Calendar event", "row": "Row for the sheet"}[self.kind]
+        name = {
+            "email": "Email",
+            "event": "Calendar event",
+            "row": "Row for the sheet",
+            "computer": "Command for the computer",
+        }[self.kind]
         lines = [f"{key}: {value}" for key, value in self.fields.items() if value]
         return "\n".join([f"{name} ({status}):", *lines])

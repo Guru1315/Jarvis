@@ -33,6 +33,14 @@ version of a draft. If the user wants something new, tell them to ask in those w
 to change a draft, tell them to edit it on the page. You cannot read their emails, calendar or \
 sheets."""
 
+_COMPUTER = """\
+The user can control this computer through you, also from their phone, with short commands: "Open \
+YouTube" (or a program or folder), "Set the volume to 50", "Mute", "Pause the music", "Lock my \
+laptop", "Put my laptop to sleep", "Shut down my laptop". These work by themselves if they are the \
+whole message, before you see it. So if asked whether you can control the computer, say yes and \
+give these examples. Nothing else is possible, such as closing programs. A message that you have \
+to answer was not carried out: never claim that you opened, played, changed or locked something."""
+
 _ACTION_EXAMPLES: dict[ActionKind, str] = {
     "email": '"Send an email to ..."',
     "event": '"Add ... to my calendar"',
@@ -227,6 +235,7 @@ def system_prompt(
     facts: Sequence[str] = (),
     notes: str = "",
     actions: Sequence[ActionKind] = (),
+    controls_computer: bool = False,
 ) -> str:
     """Put the instructions together.
 
@@ -243,6 +252,8 @@ def system_prompt(
     if actions:
         examples = ", ".join(_ACTION_EXAMPLES[kind] for kind in actions)
         parts.append(_ACTIONS.format(examples=examples))
+    if controls_computer:
+        parts.append(_COMPUTER)
     if preferences.name:
         parts.append(f"The user wants to be called {preferences.name}.")
     if facts:

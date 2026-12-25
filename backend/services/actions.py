@@ -11,7 +11,9 @@ from backend.config.settings import Settings
 from backend.database.action_store import ActionStore
 from backend.errors import ActionNotReady, ActionNotWaiting, ActionUnclear, InvalidAction
 from backend.models.action import ACTION_KINDS, Action, ActionKind
-from backend.services.activepieces import Activepieces
+from backend.services.activepieces import Activepieces, Outcome
+from backend.services.computer import Computer
+from backend.services.computer_requests import NEEDS_BUTTON
 
 logger = logging.getLogger(__name__)
 
@@ -27,17 +29,20 @@ class ActionService:
         settings: Settings,
         store: ActionStore,
         activepieces: Activepieces,
+        computer: Computer,
         now: Callable[[], datetime] = datetime.now,
     ) -> None:
         self._settings = settings
         self._store = store
         self._activepieces = activepieces
+        self._computer = computer
         self._now = now
 
     @property
     def ready(self) -> dict[ActionKind, bool]:
         """Which actions are set up."""
-        return {kind: kind in self._settings.webhooks for kind in ACTION_KINDS}
+        ready = {kind: kind in self._settings.webhooks for kind in ACTION_KINDS}
+        return ready | {"computer": self._computer.ready}
 
     def recent(self) -> list[Action]:
         return self._store.recent()
@@ -45,11 +50,11 @@ class ActionService:
     async def approve(self, action_id: int, fields: dict[str, str], again: bool = False) -> Action:
         """Send exactly these fields. They are what you saw when you pressed the button."""
         action = self._store.get(action_id)
-        webhook = self._settings.webhooks.get(action.kind)
-        if not webhook:
-            raise ActionNotReady(
-                "This action is not set up.", 'See "Let JARVIS act for you" in the README.'
+        if not self.ready[action.kind]:
+            title = (
+                "Control your computer" if action.kind == "computer" else "Let JARVIS act for you"
             )
+            raise ActionNotReady("This action is not set up.", f'See "{title}" in the README.')
         fields, message = _CHECKS[action.kind](fields, self._now())
         if action.status == "unknown" and not again:
             raise ActionUnclear(
@@ -60,9 +65,7 @@ class ActionService:
 
         started = time.perf_counter()
         try:
-            outcome = await self._activepieces.run(
-                webhook, {"id": action_id, "kind": action.kind, **message}
-            )
+            outcome = await self._carry_out(action, message)
         except BaseException:  # Also when JARVIS is being closed.
             self._store.finish(action_id, "unknown", "JARVIS was interrupted while sending it.")
             raise
@@ -79,6 +82,14 @@ class ActionService:
             fields,
             self._now().astimezone(),
             outcome.problem,
+        )
+
+    async def _carry_out(self, action: Action, message: dict[str, Any]) -> Outcome:
+        if action.kind == "computer":
+            await self._computer.power(message["command"])
+            return Outcome("done")
+        return await self._activepieces.run(
+            self._settings.webhooks[action.kind], {"id": action.id, "kind": action.kind, **message}
         )
 
     def edit(self, action_id: int, fields: dict[str, str]) -> Action:
@@ -150,10 +161,18 @@ def _check_row(fields: dict[str, str], _: datetime) -> Checked:
     return checked, {"date": day.isoformat(), "text": safe_text, "amount": number}
 
 
+def _check_computer(fields: dict[str, str], _: datetime) -> Checked:
+    command = fields.get("command", "")
+    if command not in NEEDS_BUTTON:
+        raise InvalidAction("JARVIS cannot do that.")
+    return {"command": command}, {"command": command}
+
+
 _CHECKS: dict[ActionKind, Callable[[dict[str, str], datetime], Checked]] = {
     "email": _check_email,
     "event": _check_event,
     "row": _check_row,
+    "computer": _check_computer,
 }
 
 

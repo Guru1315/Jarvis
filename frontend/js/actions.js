@@ -40,6 +40,19 @@ export const KINDS = {
       { name: "amount", label: "Amount", inputMode: "decimal" },
     ],
   },
+  computer: {
+    name: "Your computer", button: "Do it", sending: "Starting", done: "Started",
+    example: "Open YouTube",
+    whereToLook: "Look at your computer first.",
+    fields: [],
+  },
+};
+
+// The commands that need your button, because JARVIS is gone afterwards.
+export const POWER = {
+  sleep: { button: "Put to sleep", advice: "To use JARVIS again, wake your computer there." },
+  restart: { button: "Restart", advice: "Windows asks about unsaved work. JARVIS is back after you sign in there." },
+  "shut down": { button: "Shut down", advice: "Windows asks about unsaved work. To use JARVIS again, switch your computer on there." },
 };
 
 const dayOf = (date) => new Date(`${date}T12:00`);
@@ -63,6 +76,7 @@ export function describeWhen({ date, time, minutes }) {
 export function describeAction({ kind, fields }) {
   if (kind === "email") return `${fields.subject}, to ${fields.to}`;
   if (kind === "event") return `${fields.title}, ${describeWhen(fields)}`;
+  if (kind === "computer") return POWER[fields.command]?.button ?? "";
   return [fields.text, fields.amount].filter(Boolean).join(", ");
 }
 
@@ -87,7 +101,7 @@ export class ActionCard {
 
   constructor(action) {
     this.#action = action;
-    this.#kind = KINDS[action.kind];
+    this.#kind = { ...KINDS[action.kind], ...POWER[action.fields.command] };
     for (const field of this.#kind.fields) this.#body.append(this.#input(field));
     this.#approve.addEventListener("click", () => this.#send());
     this.#discard.addEventListener("click", () => this.#throwAway());
@@ -127,7 +141,8 @@ export class ActionCard {
   }
 
   get #fields() {
-    return Object.fromEntries([...this.#inputs].map(([name, input]) => [name, input.value]));
+    const written = Object.fromEntries([...this.#inputs].map(([name, input]) => [name, input.value]));
+    return { ...this.#action.fields, ...written };
   }
 
   #input({ name, label, long, ...properties }) {
@@ -144,7 +159,7 @@ export class ActionCard {
   }
 
   #showWhen() {
-    this.#when.textContent = this.#inputs.has("date") ? describeWhen(this.#fields) : "";
+    this.#when.textContent = this.#inputs.has("date") ? describeWhen(this.#fields) : (this.#kind.advice ?? "");
     this.#when.hidden = !this.#when.textContent;
   }
 
@@ -214,7 +229,7 @@ export class ActionsPanel {
   #dialog = $("actions");
   #onReady;
 
-  /** onReady is told whether anything is set up. */
+  /** onReady is told whether JARVIS can send anything. */
   constructor(onReady) {
     this.#onReady = onReady;
     $("actions-close").addEventListener("click", () => this.#dialog.close());
@@ -228,7 +243,7 @@ export class ActionsPanel {
   async refresh() {
     try {
       const { ready, recent } = await api.listActions();
-      this.#onReady(Object.values(ready).some(Boolean));
+      this.#onReady(Object.entries(ready).some(([kind, isReady]) => isReady && kind !== "computer"));
       $("actions-kinds").replaceChildren(...Object.keys(KINDS).map((kind) => this.#kind(kind, ready[kind])));
       const none = element("li", { className: "empty", textContent: "Nothing yet." });
       $("actions-recent").replaceChildren(...(recent.length ? recent.map((action) => this.#row(action)) : [none]));
@@ -240,7 +255,8 @@ export class ActionsPanel {
 
   #kind(kind, ready) {
     const { name, example } = KINDS[kind];
-    const hint = ready ? `“${example}”` : "Not set up. The README explains how, under “Let JARVIS act for you”.";
+    const section = kind === "computer" ? "Control your computer" : "Let JARVIS act for you";
+    const hint = ready ? `“${example}”` : `Not set up. The README explains how, under “${section}”.`;
     return element(
       "li", { className: ready ? "ready" : "" },
       icon(kind),

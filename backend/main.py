@@ -6,6 +6,7 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from types import ModuleType
 
 import httpx2
 from fastapi import FastAPI
@@ -27,6 +28,7 @@ from backend.services.actions import ActionService
 from backend.services.activepieces import Activepieces
 from backend.services.background import BackgroundWork
 from backend.services.chat_service import ChatService
+from backend.services.computer import Computer
 from backend.services.context import ContextBuilder
 from backend.services.document_indexer import DocumentIndexer
 from backend.services.document_search import DocumentSearch
@@ -51,6 +53,7 @@ def create_app(
     ollama_transport: httpx2.AsyncBaseTransport | None = None,
     load_speech_model: Callable[[Path, int], Listen] = load_model,
     activepieces_transport: httpx2.AsyncBaseTransport | None = None,
+    operating_system: ModuleType | None = None,
 ) -> FastAPI:
     """Create the app. Tests pass their own settings and pretend versions of everything outside."""
     settings = settings or Settings()
@@ -63,7 +66,8 @@ def create_app(
         ollama = OllamaClient(settings.ollama_url, settings.timeout_seconds, ollama_transport)
         store = ConversationStore(database)
         memories = MemoryService(settings, MemoryStore(database))
-        context = ContextBuilder(settings, memories)
+        computer = Computer(settings, operating_system)
+        context = ContextBuilder(settings, memories, controls_computer=computer.ready)
         writer = Writer(settings, ollama)
         activepieces = Activepieces(
             settings.webhook_secret.get_secret_value(), activepieces_transport
@@ -82,7 +86,7 @@ def create_app(
         app.state.memory = memories
         app.state.background = background
         app.state.documents = document_service
-        app.state.actions = ActionService(settings, ActionStore(database), activepieces)
+        app.state.actions = ActionService(settings, ActionStore(database), activepieces, computer)
         app.state.chat_service = ChatService(
             settings,
             store,
@@ -93,6 +97,7 @@ def create_app(
             DocumentSearch(settings, document_store, ollama),
             Overview(settings, document_store, writer),
             Drafter(settings, context, memories, writer),
+            computer,
             background,
         )
         app.state.speech = SpeechRecognizer(
@@ -107,6 +112,7 @@ def create_app(
             yield
         finally:
             app.state.speech.close()
+            computer.close()
             await app.state.chat_service.finish()
             await background.close()
             document_service.close()

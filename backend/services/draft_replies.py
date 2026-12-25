@@ -17,16 +17,21 @@ LABELS: dict[ActionKind, str] = {
     "email": "Writing the email",
     "event": "Preparing the event",
     "row": "Preparing the row",
+    "computer": "Preparing the button",
 }
 
-_THINGS: dict[ActionKind, str] = {"email": "email", "event": "event", "row": "row for your sheet"}
+_THINGS = {"email": "email", "event": "event", "row": "row for your sheet"}
 _GAP = re.compile(r"\[[^\]\n]{2,40}\]")
 _ATTACHMENT = re.compile(r"\battach(?:ed|ment|ments|ing)?\b", re.IGNORECASE)
 
 
 def draft_to_change(message: str, shown: Sequence[Action]) -> Action | None:
     """The draft that "Make it shorter" or "It was 95 rupees" is about, if there is one."""
-    waiting = {action.kind: action for action in shown if action.status == "waiting"}
+    waiting = {
+        action.kind: action
+        for action in shown
+        if action.status == "waiting" and action.kind != "computer"
+    }
     asks = asks_for_change(message)
     if not waiting or not (asks or may_correct(message)):
         return None
@@ -42,7 +47,7 @@ def draft_to_change(message: str, shown: Sequence[Action]) -> Action | None:
 
 PRESS_THE_BUTTON = (
     "Please press the button on the draft above. I only act when you press it, so that a word "
-    "I misheard can never send anything."
+    "I misheard can never do anything."
 )
 _STILL_WAITING = "*Nothing was changed or sent. The draft above still waits for you.*"
 _NO_DRAFT = (
@@ -85,7 +90,51 @@ def set_right(answer: str, shown: Sequence[Action]) -> str:
 
 
 def without_corrections(answer: str) -> str:
-    return answer.removesuffix(_STILL_WAITING).removesuffix(_NO_DRAFT).rstrip()
+    for correction in (_STILL_WAITING, _NO_DRAFT, _NOT_ON_THE_COMPUTER):
+        answer = answer.removesuffix(correction)
+    return answer.rstrip()
+
+
+_NOT_ON_THE_COMPUTER = (
+    "*Nothing happened on your computer with this reply. For that, say only the command, for "
+    'example "Open YouTube", "Set the volume to 50" or "Lock my laptop".*'
+)
+_PC = r"(?:computer|laptop|pc|desktop|screen)"
+_CONTROLLED = re.compile(
+    # "I've opened YouTube", "I am locking your laptop"
+    r"\bI(?:['’](?:ve|m)| have| am)?(?: just| now| already| also)? "
+    r"(?:open(?:ed|ing)|launch(?:ed|ing)|lock(?:ed|ing)|(?:un)?mut(?:ed|ing)|paus(?:ed|ing)|"
+    r"press(?:ed|ing)|clos(?:ed|ing)|restart(?:ed|ing)|sh?ut(?:ting)? down|turn(?:ed|ing)|"
+    r"lower(?:ed|ing)|rais(?:ed|ing)|increas(?:ed|ing)|reduc(?:ed|ing)|set|start(?:ed|ing))\b"
+    rf"[^.\n]*\b(?:{_PC}|volume|sound|music|browser|app|program|website|youtube|key)\b"
+    # "Opening YouTube on your laptop", "Your laptop is locked now", "The volume is 50% now"
+    rf"|^\W*(?:opening|launching|locking|muting|pausing|restarting|shutting down)\b[^.\n]*\byour\b"
+    # But not "If your laptop is locked"
+    rf"|(?<!if )(?<!when )(?<!once )(?<!while )\byour {_PC} (?:is|has been) (?:now )?(?:locked|muted|asleep|restarting|shutting down)\b"
+    r"|\bthe volume (?:of your \w+ )?(?:is|has been)(?: now| set to| turned)* ?(?:\d|up|down)",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def set_right_about_the_computer(answer: str) -> str:
+    """The model cannot open or change anything either. Only your own command can."""
+    return _NOT_ON_THE_COMPUTER if _CONTROLLED.search(answer) else ""
+
+
+_AFTERWARDS = {
+    "sleep": "wake it up there",
+    "restart": "sign in there again",
+    "shut down": "switch it on there",
+}
+
+
+def introduce_power(command: str) -> str:
+    """The reply above the button for sleep, restart and shutdown."""
+    name = {"sleep": "put your computer to sleep"}.get(command, f"{command} your computer")
+    return (
+        f"Should I {name}? Please press the button. Afterwards I do not answer until you "
+        f"{_AFTERWARDS[command]}."
+    )
 
 
 def introduce(drafts: Sequence[Draft], changed: bool) -> str:

@@ -4,7 +4,7 @@
 
 A personal AI assistant that runs on your own computer. Your conversations are never sent to a cloud service. The only thing that can leave your computer is an email, a calendar event or a row for a sheet that you approved yourself.
 
-**Status:** All seven phases are complete. You can type or speak to JARVIS on a dashboard in your browser, on your computer or on your phone, and it can read its replies aloud. It answers questions about your PDF documents and summarises them. It saves your conversations and remembers the facts you ask it to. It prepares emails, calendar events and rows for a sheet, and carries them out when you press the button.
+**Status:** All seven phases are complete. You can type or speak to JARVIS on a dashboard in your browser, on your computer or on your phone, and it can read its replies aloud. It answers questions about your PDF documents and summarises them. It saves your conversations and remembers the facts you ask it to. It prepares emails, calendar events and rows for a sheet, and carries them out when you press the button. On Windows, it also opens programs, changes the volume or locks the computer when you say so, for example from your phone.
 
 ![The JARVIS dashboard: history on the left, an answer from a PDF with the page to check in the middle, and the status panel on the right](docs/dashboard.png)
 
@@ -153,7 +153,7 @@ What to know:
 | **Continue** | Appears when a reply reached the length limit |
 | **History** | Opens an earlier conversation, or searches in all of them. The bin button deletes one, after asking you |
 | **Memory** | What JARVIS should call you, how long its replies should be, and facts to remember |
-| **Actions** | Which actions are set up, and what you approved. See [Let JARVIS act for you](#let-jarvis-act-for-you) |
+| **Actions** | Which actions are set up, and what you approved. See [Let JARVIS act for you](#let-jarvis-act-for-you) and [Control your computer](#control-your-computer) |
 | **Devices** | Which devices are signed in. See [Set a password](#set-a-password) |
 | **Read replies aloud** | Speaks each reply while it is being written, with a voice that is installed on your computer. **Read aloud** below a reply reads only that one |
 | **Send what I say at once** | Sends your spoken message without waiting for you to check it |
@@ -269,6 +269,29 @@ You need a free account at [cloud.activepieces.com](https://cloud.activepieces.c
    ```
 
 5. **Restart JARVIS** and try it with an email to yourself.
+
+### Control your computer
+
+On Windows, JARVIS can carry out commands for the computer that it runs on. You can type them or say them, there or on your phone. It is off until you add this line to `.env` and restart JARVIS:
+
+```ini
+JARVIS_CONTROL_COMPUTER=true
+```
+
+| Say, for example | What happens |
+| --- | --- |
+| "Open YouTube", "Open the calculator", "Open my Downloads folder" | JARVIS opens a well-known website, a program from your Start menu, or one of your own folders |
+| "Louder", "Mute", "Set the volume to 50" | The volume changes |
+| "Pause the music", "Next song" | JARVIS presses the key that many keyboards have for this. The player in use reacts to it |
+| "Lock my laptop" | The computer is locked |
+| "Put my laptop to sleep", "Restart my laptop", "Shut down my laptop" | A button appears, and it happens only when you press it. Afterwards JARVIS does not answer until you wake the computer or switch it on there |
+
+Several commands in one message work too: "Open YouTube and set the volume to 40".
+
+- **The whole message has to be the command.** "How do I lock my laptop?" is a question, and gets an answer.
+- **The list is fixed.** JARVIS cannot close programs, click, type, delete anything or run a command that you name. So a word that it misheard does no lasting harm.
+- **It is quick.** Fixed rules recognise the command, so it takes about 0.1 seconds and also works while Ollama is off. Only the first "Open ..." takes some seconds longer, because JARVIS then reads the list of your programs.
+- **Unsaved work is safe.** Windows asks about it before it shuts down. If nobody is there to answer, the computer stays on.
 
 ### What JARVIS remembers
 
@@ -453,7 +476,8 @@ After every push, GitHub runs these tests on Windows, Linux and macOS, builds an
 ## Limits for now
 
 - The database is not encrypted. Anyone who can open files in your Windows account can read it, with or without the password of JARVIS. If the laptop itself could be stolen, turn on [device encryption](https://support.microsoft.com/en-us/windows/device-encryption-in-windows-cf7e2b6f-3e70-4882-9532-18633605b7df) in Windows.
-- JARVIS is made for one person. Everybody who knows the password sees everything.
+- JARVIS is made for one person. Everybody who knows the password sees everything, and can control the computer if you have turned that on.
+- Lock, sleep, restart and shutdown were tested with a pretend Windows only, so that no work was interrupted. Commands while the computer is locked were not tested.
 - Access through Tailscale was tested with one Android phone and Chrome. An iPhone and speaking on a phone were not tested yet.
 - A 4B model makes mistakes. Check anything important.
 - It cannot browse the web or open files other than the PDFs you add.
@@ -476,6 +500,7 @@ After every push, GitHub runs these tests on Windows, Linux and macOS, builds an
 5. **Documents** (done): questions about your PDFs, and summaries
 6. **Automation** (done): emails, calendar events and sheet rows through Activepieces, each with your approval
 7. **Security and deployment** (done): a password, your phone, a desktop icon, a log, Docker, and automatic tests
+8. **Control of the computer** (done): programs, volume, player and lock by voice, on Windows
 
 ## Credits
 
