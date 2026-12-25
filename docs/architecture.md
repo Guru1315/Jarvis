@@ -33,6 +33,7 @@ flowchart LR
 | `backend/database/` | Saves conversations, documents, facts and preferences in SQLite |
 | `backend/models/` | The shape of the data |
 | `backend/config/` | Settings and the instructions that give JARVIS its character |
+| `automation/activepieces/` | Ready-made flows to import into Activepieces |
 | `scripts/` | The password, the desktop icon, the terminal chat, and the download of the speech model |
 | `tests/` | Automated tests with a pretend Ollama and a pretend speech model, plus a few with the real model |
 | `.github/` | Runs the tests on GitHub's computers after every push |

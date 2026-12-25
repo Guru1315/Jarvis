@@ -4,6 +4,7 @@ import asyncio
 import hashlib
 import hmac
 import json
+import re
 import sqlite3
 import time
 from collections.abc import Iterator
@@ -15,9 +16,10 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from backend.config.settings import Settings
+from backend.config.settings import PROJECT_ROOT, Settings
 from backend.main import create_app
 from backend.models.action import Action
+from backend.services.activepieces import SIGNATURE_HEADER
 from backend.services.draft_replies import draft_to_change, set_right
 from backend.services.requests import (
     approves,
@@ -1063,3 +1065,32 @@ def test_dates_and_times_are_found_or_left_out(text, day, start, minutes):
     assert (when.day.isoformat() if when.day else None) == day
     assert (f"{when.start:%H:%M}" if when.start else None) == start
     assert when.minutes == minutes
+
+
+# --- The flows to import into Activepieces ----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("file", "fields"),
+    [
+        ("send_email", {"to", "subject", "text"}),
+        ("add_calendar_event", {"title", "start", "end"}),
+        ("add_sheet_row", {"date", "text", "amount"}),
+    ],
+)
+def test_the_ready_made_flows_fit_to_jarvis(file, fields):
+    path = PROJECT_ROOT / "automation" / "activepieces" / "workflows" / f"{file}.json"
+    [flow] = json.loads(path.read_text(encoding="utf-8"))["flows"]
+    trigger = flow["trigger"]
+    action, answer_step = trigger["nextAction"], trigger["nextAction"]["nextAction"]
+    signature = trigger["settings"]["input"]
+    assert signature["authType"] == "hmac"
+    assert signature["authFields"]["hmacHeaderName"] == SIGNATURE_HEADER.lower()
+    assert signature["authFields"]["hmacSecret"] == "", "A secret must never be in this file"
+    assert "auth" not in action["settings"]["input"]
+    used = re.findall(r"\['output'\]\.body\.(\w+)", json.dumps(action["settings"]["input"]))
+    assert set(used) == fields
+    for step in (action, answer_step):
+        assert step["settings"]["errorHandlingOptions"]["retryOnFailure"]["value"] is False
+    assert answer_step["settings"]["actionName"] == "return_response"
+    assert answer_step["settings"]["input"]["fields"]["body"] == {"done": True}

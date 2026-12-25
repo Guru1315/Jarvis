@@ -224,10 +224,9 @@ JARVIS hands an approved action to [Activepieces](https://www.activepieces.com/)
 
 An approved action passes through Activepieces' servers, which keep a record of each run for up to 30 days. Your conversations, documents and saved facts stay on your computer. The free plan includes 1,000 runs a month, and each approved action is one run.
 
-**Google asks you to allow much more than JARVIS needs.** The three flows only send an email, add an event or add a row. But the permission for Gmail also covers reading and changing all your emails, and the one for Google Sheets covers all your files in Google Drive. Activepieces does not offer smaller ones. So the safest way is a second, free Google account for JARVIS with nothing private in it:
+**Allow only what JARVIS needs.** When you connect a Google account, Activepieces first asks for much more: reading and changing all your emails, or all your files in Google Drive. In the window where you connect it, open **Permissions** and remove what is not needed, before you press **Connect**. For Gmail, `gmail.send` and `email` are enough. JARVIS can then send emails, and nobody can read your mailbox through this connection.
 
-- Share your usual calendar with it ("Make changes to events") and one spreadsheet (as an editor). Events and rows then still land where you want them.
-- Emails come from the new address. Enter your usual address under **Reply To**, so that answers reach you.
+If you want to be even more careful, use a second, free Google account for JARVIS. Share your usual calendar ("Make changes to events") and one spreadsheet (as an editor) with it. Emails then come from the new address. Enter your usual one under **Reply To**, so that answers reach you.
 
 You need a free account at [cloud.activepieces.com](https://cloud.activepieces.com/). Set up only the actions you want.
 
@@ -237,21 +236,19 @@ You need a free account at [cloud.activepieces.com](https://cloud.activepieces.c
    .venv\Scripts\python scripts\make_secret.py
    ```
 
-2. **Build a flow** with three steps for each action. In the values below, `{{trigger['output'].body.to}}` stands for a part of JARVIS's message.
+2. **Import the flows.** Each action has a ready-made flow in [automation/activepieces/workflows](automation/activepieces/workflows). In Activepieces, choose **Import > Import Flow** and one of these files. Then open the flow:
 
-   *First step:* the trigger **Webhook > Catch Webhook**. Under **Authentication** choose **HMAC**. Then enter `x-jarvis-signature` as the signature header name and your secret, and choose SHA-256 and Hexadecimal. Leave the signature prefix empty.
+   - In the first step, paste your secret into the field **Secret**.
+   - In the second step, connect your Google account under **Connection**. For the calendar and the sheet, also choose which one.
+   - Leave everything else as it is. Above all, keep "retry on failure" turned off, or an email could be sent twice.
 
-   *Second step:* connect your account and fill in the fields:
+   | File | What it does |
+   | --- | --- |
+   | `send_email.json` | Sends the email through Gmail |
+   | `add_calendar_event.json` | Adds the event to Google Calendar |
+   | `add_sheet_row.json` | Adds the date, the text and the amount to the first three columns of a Google Sheet |
 
-   | Action | Step | Fields |
-   | --- | --- | --- |
-   | Email | **Gmail > Send Email** | To `{{trigger['output'].body.to}}`, Subject `{{trigger['output'].body.subject}}`, Body Type Plain Text, Body `{{trigger['output'].body.text}}` |
-   | Calendar event | **Google Calendar > Create Event** | Your calendar, Title `{{trigger['output'].body.title}}`, Start Time `{{trigger['output'].body.start}}`, End Time `{{trigger['output'].body.end}}` |
-   | Row for your sheet | **Google Sheets > Add Row** | Your spreadsheet and worksheet, First Row Contains Headers off, and the Values from left to right: `{{trigger['output'].body.date}}`, `{{trigger['output'].body.text}}`, `{{trigger['output'].body.amount}}` |
-
-   *Third step:* **Webhook > Return Response** with the response type JSON and the body `{"done": true}`. Without it, JARVIS cannot know that the action worked.
-
-   Keep "retry on failure" turned off, or an email could be sent twice.
+   Every flow has three steps: it checks the signature of the message, does its one job, and answers `{"done": true}`. Without this answer, JARVIS could not know that it worked.
 
 3. **Publish** each flow, and copy the address of its webhook.
 

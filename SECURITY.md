@@ -30,7 +30,7 @@ Only the newest version gets corrections.
 - **Somebody who knows the password.** JARVIS is made for one person and has no accounts with different rights.
 - **Wrong answers.** The model makes mistakes. Read a draft before you approve it.
 - **What you approve.** An approved email, event or row passes through Activepieces and Google.
-- **What you allow Activepieces to do with your Google account.** That is more than JARVIS uses: reading and changing all emails, and all files in Google Drive. A separate Google account for JARVIS limits this. The [README](README.md#set-it-up) explains how.
+- **What you allow Activepieces to do with your Google account.** It first asks for more than JARVIS uses, such as reading and changing all emails. You can remove these permissions before you connect. The [README](README.md#set-it-up) explains how.
 
 ## Good to know
 
