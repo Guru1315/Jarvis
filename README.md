@@ -224,7 +224,13 @@ JARVIS hands an approved action to [Activepieces](https://www.activepieces.com/)
 
 An approved action passes through Activepieces' servers, which keep a record of each run for up to 30 days. Your conversations, documents and saved facts stay on your computer. The free plan includes 1,000 runs a month, and each approved action is one run.
 
-**Allow only what JARVIS needs.** When you connect a Google account, Activepieces first asks for much more: reading and changing all your emails, or all your files in Google Drive. In the window where you connect it, open **Permissions** and remove what is not needed, before you press **Connect**. For Gmail, `gmail.send` and `email` are enough. JARVIS can then send emails, and nobody can read your mailbox through this connection.
+**Allow only what JARVIS needs.** When you connect a Google account, Activepieces first asks for much more: reading and changing all your emails, or all your files in Google Drive. In the window where you connect it, open **Permissions** and remove everything but these, before you press **Connect**:
+
+| Connection | Enough | What to know |
+| --- | --- | --- |
+| Gmail | `gmail.send`, `email` | Nobody can read your mailbox through this connection |
+| Google Calendar | `calendar.events`, `email` | Activepieces cannot list your calendars then. Click **f** next to **Calendar** and write `primary`, which means your main one |
+| Google Sheets | `spreadsheets`, `email` | Activepieces cannot list your files then. Click **f** next to **Spreadsheet** and write the long ID from the address of your sheet |
 
 If you want to be even more careful, use a second, free Google account for JARVIS. Share your usual calendar ("Make changes to events") and one spreadsheet (as an editor) with it. Emails then come from the new address. Enter your usual one under **Reply To**, so that answers reach you.
 
@@ -251,6 +257,8 @@ You need a free account at [cloud.activepieces.com](https://cloud.activepieces.c
    Every flow has three steps: it checks the signature of the message, does its one job, and answers `{"done": true}`. Without this answer, JARVIS could not know that it worked.
 
 3. **Publish** each flow, and copy the address of its webhook.
+
+   All three actions can also live in one flow, with one secret. Every message has a `kind`: `email`, `event` or `row`. Put a **Router** behind the first step, with a branch for each kind that ends with its own **Return Response**. Then all three addresses below are the same.
 
 4. **Tell JARVIS.** Add the addresses to `.env`, next to your secret:
 

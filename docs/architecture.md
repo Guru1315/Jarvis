@@ -274,7 +274,7 @@ stateDiagram-v2
 - **Nothing is repeated by itself.** JARVIS never tries a second time without you.
 - **A crash is unclear.** If JARVIS is closed while it is sending, the draft says "Not clear" at the next start.
 
-What Activepieces answers was measured with a real flow in its cloud. A run took 3 to 4 seconds, and the first one 10. A flow that is not published gives 404, one that stops with an error gives 500, and one that takes longer than 30 seconds gives 408.
+What Activepieces answers was measured with a real flow in its cloud. A run took 3 to 9 seconds, and the first one 10. A flow that is not published gives 404, one that stops with an error gives 500, and one that takes longer than 30 seconds gives 408.
 
 ### Who may press the button
 
