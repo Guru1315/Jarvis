@@ -20,6 +20,7 @@ pytestmark = pytest.mark.live
 @pytest.fixture(scope="module")
 def live_client(tmp_path_factory):
     settings = Settings(
+        _env_file=None,  # Never your own settings: they can send emails and control the computer.
         max_reply_tokens=120,  # Long enough to prove the point, and quicker.
         database=tmp_path_factory.mktemp("live") / "jarvis.db",  # Never the real one.
     )
@@ -106,6 +107,7 @@ def test_writes_an_email_and_sends_nothing(tmp_path):
         raise AssertionError("Nobody pressed the button")
 
     settings = Settings(
+        _env_file=None,  # Never your own settings: they can send emails and control the computer.
         database=tmp_path / "jarvis.db",
         email_webhook="https://flows.example.com/api/v1/webhooks/email",
         webhook_secret="only-for-this-test-0123456789-abc",
