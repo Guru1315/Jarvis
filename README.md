@@ -1,8 +1,8 @@
 # JARVIS
 
-A personal AI assistant that runs entirely on your own computer. Your conversations are never sent to a cloud service.
+A personal AI assistant that runs on your own computer. Your conversations are never sent to a cloud service. The only thing that can leave your computer is an email, a calendar event or a row for a sheet that you approved yourself.
 
-**Status:** Phases 1 to 5 of 7 are complete. You can type or speak to JARVIS on a dashboard in your browser, and it can read its replies aloud. It answers questions about your PDF documents and summarises them. It saves your conversations and remembers the facts you ask it to. Next comes automation.
+**Status:** Phases 1 to 6 of 7 are complete. You can type or speak to JARVIS on a dashboard in your browser, and it can read its replies aloud. It answers questions about your PDF documents and summarises them. It saves your conversations and remembers the facts you ask it to. It prepares emails, calendar events and rows for a sheet, and carries them out when you press the button. Next come security and deployment.
 
 ![The JARVIS dashboard: history on the left, an answer from a PDF with the page to check in the middle, and the status panel on the right](docs/dashboard.png)
 
@@ -14,6 +14,7 @@ A personal AI assistant that runs entirely on your own computer. Your conversati
 | [Arctic Embed S](https://ollama.com/library/snowflake-arctic-embed) and [pypdfium2](https://github.com/pypdfium2-team/pypdfium2) | Find the right passages in your documents, and read PDF files |
 | [Parakeet](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) and [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/) | Turn your voice into text on your computer |
 | [SQLite](https://www.sqlite.org/) | Saves everything in one file on your computer. It comes with Python |
+| [Activepieces](https://www.activepieces.com/) | Optional: sends the emails and adds the events and rows that you approved |
 | HTML, CSS and JavaScript | The dashboard. No framework and no build step |
 
 ## Set up
@@ -78,6 +79,7 @@ Then open <http://127.0.0.1:8000> in your browser. To stop the server, press Ctr
 | **Continue** | Appears when a reply reached the length limit |
 | **History** | Opens an earlier conversation, or searches in all of them. The bin button deletes one, after asking you |
 | **Memory** | What JARVIS should call you, how long its replies should be, and facts to remember |
+| **Actions** | Which actions are set up, and what you approved. See [Let JARVIS act for you](#let-jarvis-act-for-you) |
 | **Read replies aloud** | Speaks each reply while it is being written, with a voice that is installed on your computer. **Read aloud** below a reply reads only that one |
 | **Send what I say at once** | Sends your spoken message without waiting for you to check it |
 
@@ -112,6 +114,77 @@ For a conversation without the keyboard, turn on **Read replies aloud** and **Se
 Your voice never leaves your computer. The recording is turned into text by JARVIS itself, and is not saved. The microphone is only on while the button is filled with green.
 
 The speech model takes up 660 MB on your disk, in the folder `models/speech`. It is loaded when you press the microphone button, and leaves the memory five minutes after you last used it.
+
+### Let JARVIS act for you
+
+JARVIS can send an email, add a calendar event and add a row to a sheet. It only ever prepares these. **Nothing leaves your computer until you press the button on the draft.**
+
+![A draft of an email in the conversation, with the buttons Send email and Discard](docs/actions.png)
+
+Say what you want in your own words:
+
+- "Send an email to asha@example.com that I will be ten minutes late"
+- "Put a dentist appointment in my calendar next Tuesday at 3 pm"
+- "Add 250 rupees for groceries to my sheet"
+
+The draft appears in the conversation. Change it by typing into it, or by telling JARVIS: "Make it shorter", "Move it to 4 pm", "It was 95 rupees". Then press the button, or **Discard**. Typing or saying "Yes, send it" does not send anything, so a misheard word cannot either.
+
+More things that work:
+
+- "Email that to asha@example.com" copies JARVIS's last answer word for word.
+- "Remember that Asha's email is asha@example.com" lets you write "Email Asha that ..." from then on. JARVIS never guesses an address. If it does not know one, the field stays empty.
+- **Actions** in the sidebar shows what is set up, and what you approved.
+
+A finished draft shows one of three results:
+
+| Result | Meaning |
+| --- | --- |
+| **Sent**, **Added** | Activepieces confirmed it |
+| **Not done** | It did not work. The draft says why, and you can try again |
+| **Not clear** | The connection broke, or there was no answer in time. It may have worked, so look in your mailbox, calendar or sheet before you repeat it |
+
+#### Set it up
+
+JARVIS hands an approved action to [Activepieces](https://www.activepieces.com/), an open-source automation service that can talk to Gmail, Google Calendar, Google Sheets and many other apps. JARVIS itself never sees the password of your Google account. This is optional: without it, JARVIS works as before.
+
+An approved action passes through Activepieces' servers, which keep a record of each run for up to 30 days. Your conversations, documents and saved facts stay on your computer. The free plan includes 1,000 runs a month, and each approved action is one run.
+
+You need a free account at [cloud.activepieces.com](https://cloud.activepieces.com/). Set up only the actions you want.
+
+1. **Make a secret.** JARVIS signs every message with it, so that nobody else can use your flows. Keep it to yourself, like a password:
+
+   ```powershell
+   .venv\Scripts\python -c "import secrets; print(secrets.token_hex(32))"
+   ```
+
+2. **Build a flow** with three steps for each action. In the values below, `{{trigger['output'].body.to}}` stands for a part of JARVIS's message.
+
+   *First step:* the trigger **Webhook > Catch Webhook**. Under **Authentication** choose **HMAC**. Then enter `x-jarvis-signature` as the signature header name and your secret, and choose SHA-256 and Hexadecimal. Leave the signature prefix empty.
+
+   *Second step:* connect your account and fill in the fields:
+
+   | Action | Step | Fields |
+   | --- | --- | --- |
+   | Email | **Gmail > Send Email** | To `{{trigger['output'].body.to}}`, Subject `{{trigger['output'].body.subject}}`, Body Type Plain Text, Body `{{trigger['output'].body.text}}` |
+   | Calendar event | **Google Calendar > Create Event** | Your calendar, Title `{{trigger['output'].body.title}}`, Start Time `{{trigger['output'].body.start}}`, End Time `{{trigger['output'].body.end}}` |
+   | Row for your sheet | **Google Sheets > Add Row** | Your spreadsheet and worksheet, First Row Contains Headers off, and the Values from left to right: `{{trigger['output'].body.date}}`, `{{trigger['output'].body.text}}`, `{{trigger['output'].body.amount}}` |
+
+   *Third step:* **Webhook > Return Response** with the response type JSON and the body `{"done": true}`. Without it, JARVIS cannot know that the action worked.
+
+   Keep "retry on failure" turned off, or an email could be sent twice.
+
+3. **Publish** each flow, and copy the address of its webhook.
+
+4. **Tell JARVIS.** Copy `.env.example` to `.env` if you have not done so, and add your secret and the addresses:
+
+   ```ini
+   JARVIS_WEBHOOK_SECRET=your secret
+   JARVIS_EMAIL_WEBHOOK=https://cloud.activepieces.com/api/v1/webhooks/...
+   JARVIS_CALENDAR_WEBHOOK=https://cloud.activepieces.com/api/v1/webhooks/...
+   JARVIS_SHEET_WEBHOOK=https://cloud.activepieces.com/api/v1/webhooks/...
+   ```
+
+5. **Restart JARVIS** and try it with an email to yourself.
 
 ### What JARVIS remembers
 
@@ -152,6 +225,10 @@ You can also try every endpoint in your browser at <http://127.0.0.1:8000/docs>.
 | `GET /api/memories` | List the facts JARVIS remembers |
 | `POST /api/memories` | Add a fact: `{"text": "I am vegetarian"}` |
 | `DELETE /api/memories/{id}` | Forget a fact |
+| `GET /api/actions` | Which actions are set up, and what you approved |
+| `PUT /api/actions/{id}` | Save changes to a draft: `{"fields": {"subject": "Hello"}}` |
+| `POST /api/actions/{id}/approve` | Carry out a draft. Only the button on the page uses this |
+| `POST /api/actions/{id}/discard` | Throw a draft away |
 | `GET /api/preferences`, `PUT /api/preferences` | Read or change your name and the reply length |
 
 A chat request looks like this. Only `message` is required:
@@ -167,7 +244,7 @@ A chat request looks like this. Only `message` is required:
 
 Leave out `conversation_id` to start a new conversation. Every reply includes the id to send next time. The conversation remembers its documents: leave out `document_ids` to keep them, or send `[]` to stop using them.
 
-The streaming endpoint sends [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events): `start`, then `memory` (only if a fact was saved), `progress` (only while JARVIS reads a long document), `thinking` (only with `"think": true`), many `token` events, and `done`. If something breaks part-way, the last event is `error`. If you close the connection part-way, the model stops and the unfinished reply is saved with `"stopped": true`.
+The streaming endpoint sends [Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events): `start`, then `memory` (only if a fact was saved), `progress` (only while JARVIS reads a long document), `drafting` (only while it prepares an action), `thinking` (only with `"think": true`), many `token` events, and `done`. If something breaks part-way, the last event is `error`. If you close the connection part-way, the model stops and the unfinished reply is saved with `"stopped": true`.
 
 ## How fast is it?
 
@@ -180,6 +257,7 @@ JARVIS works without a graphics card, so replies take seconds rather than being 
 - A spoken sentence becomes text in one to two seconds. The first time after a break takes a little longer, while the speech model loads.
 - An answer from a document starts later than a normal reply, because the model first reads the passages. On battery power that took about 20 seconds, and the whole answer about 35.
 - Reading a dense 10-page document for its first summary took 8 minutes with the laptop plugged in, and about 13 on battery power. A second summary of it took less than a minute.
+- The draft of an event or a row appears after about 3 to 6 seconds, and an email after 10 to 25. When you press the button, Activepieces needs 3 to 4 seconds, and about 10 the first time.
 - On battery power, laptops slow down and JARVIS does too.
 
 Turn on **Reason first** for hard questions. That added about a minute in testing.
@@ -210,7 +288,22 @@ The dashboard shows what went wrong, what to do about it and a **Try again** but
 | `speech_not_installed` | The speech model is missing | `.venv\Scripts\python scripts\get_speech_model.py` |
 | `speech_failed` | The speech model does not work | Delete `models/speech` and install it again with the same command |
 | `invalid_recording`, `recording_too_large` | Not a usable recording | Send a 16-bit WAV file with one channel, at most two minutes long |
+| `action_not_ready` | This action is not set up | See [Let JARVIS act for you](#let-jarvis-act-for-you) |
+| `invalid_action` | Something in the draft is missing or impossible | The message says what. Correct it in the draft |
+| `action_unclear` | It may have worked already | Look in your mailbox, calendar or sheet, then repeat it only if needed |
+| `action_not_waiting` | The draft was already sent or discarded | Ask for a new one |
+| `action_not_found` | Unknown draft | Its conversation was deleted |
+| `draft_too_long` | The email is too long for the model to rewrite | Change it by hand in the draft |
+| `foreign_page` | Another website tried to approve a draft | Nothing was sent. Use the JARVIS page |
 | `invalid_input` | The request is malformed | See <http://127.0.0.1:8000/docs> |
+
+If an action shows **Not done**, open the flow in Activepieces and look at its latest run. The usual reasons are:
+
+- The flow is not published.
+- The secret in the flow is not the same as in `.env`. Activepieces then refuses every message.
+- The connection to Google has expired. Connect the account again.
+
+If JARVIS does not start after you changed `.env`, read the last lines in its window. Each webhook address must start with `https://`, and the secret needs at least 32 characters.
 
 If the Documents window says that JARVIS can only find the exact words of your question, the small search model is missing. Run `ollama pull snowflake-arctic-embed:s`. JARVIS notices it within about a minute.
 
@@ -248,7 +341,11 @@ node --test "tests/frontend/*.test.mjs"
 - The database is not encrypted. Anyone who can open files in your Windows account can read it.
 - There is no login. JARVIS only listens on your own computer, and should stay that way until Phase 7.
 - A 4B model makes mistakes. Check anything important.
-- It cannot browse the web, open files other than the PDFs you add, or perform actions yet.
+- It cannot browse the web or open files other than the PDFs you add.
+- It can send emails and add events and rows. It cannot read your mailbox, calendar or sheet, attach files, repeat an event, add an all-day event, or do something later by itself.
+- Read a draft before you approve it. The model writes the words, and it sometimes adds a detail you did not mention or drops one when it shortens a text. Addresses, dates, times and amounts are found by fixed rules, not by the model.
+- "Next Friday" means the Friday of next week, and "Friday" said on a Friday means the one in seven days. The full date is written out in the draft.
+- JARVIS recognises requests in English that say what to do, such as "Send an email to", "Add to my calendar" or "Remind me on Friday at 10 to". If no draft appears, put it that way.
 - Answers from documents can be wrong too. In a test with 33 questions about three short documents, JARVIS answered 24 of the 27 that had an answer correctly, and said for the other 6 that it could not find one. One mistake: it did not count a puppy as the "small dog" that a rental agreement allowed. Open **Check it in** when it matters.
 - Summaries of long documents are written from short notes. They leave out details and sometimes connect the wrong ones, so do not rely on their numbers.
 - For each question, JARVIS reads the few passages that fit best and not the whole document. It can miss something, above all when a question is about many places at once, such as "How often is the word safety used?". The search model is made for English.
@@ -262,7 +359,7 @@ node --test "tests/frontend/*.test.mjs"
 3. **Memory** (done): conversations, facts and preferences saved in SQLite
 4. **Voice** (done): speak to JARVIS and listen to it, on your own computer
 5. **Documents** (done): questions about your PDFs, and summaries
-6. Automation: Activepieces workflows and agents, with your approval before any outside action
+6. **Automation** (done): emails, calendar events and sheet rows through Activepieces, each with your approval
 7. Security and deployment
 
 ## Credits

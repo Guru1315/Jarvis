@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from backend.models.action import ActionKind, ActionStatus
 from backend.models.memory import Memory
 
 
@@ -49,6 +50,36 @@ class Source(BaseModel):
     text: str
 
 
+class ActionOut(BaseModel):
+    """Something JARVIS prepared. It is carried out only after you approve it."""
+
+    id: int
+    kind: ActionKind
+    status: ActionStatus
+    fields: dict[str, str] = Field(description="What will be sent. A field can still be empty.")
+    changed_at: datetime
+    problem: str = Field(description="What went wrong, if something did.")
+
+
+class ActionsOut(BaseModel):
+    ready: dict[ActionKind, bool] = Field(description="True for each action that is set up.")
+    recent: list[ActionOut] = Field(description="What you approved, the latest first.")
+
+
+class DraftChanges(BaseModel):
+    # Only against floods. The service says how long each field may really be.
+    fields: dict[str, Annotated[str, Field(max_length=100_000)]] = Field(
+        description="Exactly what to send, with your changes.",
+        examples=[{"to": "asha@example.com", "subject": "Hello", "text": "Hi Asha"}],
+    )
+
+
+class Approval(DraftChanges):
+    again: bool = Field(
+        default=False, description="Repeat it although it may have been carried out already."
+    )
+
+
 class ChatResponse(BaseModel):
     conversation_id: str
     reply: str
@@ -58,6 +89,12 @@ class ChatResponse(BaseModel):
         description='The fact that was saved, if the message was "Remember that ...".'
     )
     sources: list[Source] = Field(description="Where to check this reply in your documents.")
+    actions: list[ActionOut] = Field(
+        default=[], description="What JARVIS prepared for you to approve. Usually nothing."
+    )
+    replaced_action: int | None = Field(
+        default=None, description="The draft that the new one replaces, if you asked for a change."
+    )
     stats: ReplyStats
 
 
@@ -67,6 +104,7 @@ class MessageOut(BaseModel):
     created_at: datetime
     stopped: bool = Field(description="True for a reply that was stopped before it was finished.")
     sources: list[Source] = Field(description="Where to check a reply in your documents.")
+    actions: list[ActionOut] = Field(description="What JARVIS prepared for you to approve.")
 
 
 class ConversationSummary(BaseModel):

@@ -1,5 +1,6 @@
 // Draws the conversation: your messages, and JARVIS's replies while they are written.
 
+import { ActionCard } from "./actions.js";
 import { element } from "./dom.js";
 import { renderMarkdown } from "./markdown.js";
 
@@ -26,6 +27,7 @@ export function listPages(sources) {
 
 export class ReplyTurn {
   answer = "";
+  hasActions = false;
   #reasoning = "";
   #startedAt = performance.now();
   #label = element("span", { textContent: "Reading your message" });
@@ -48,6 +50,7 @@ export class ReplyTurn {
     turn.node.append(turn.#body);
     turn.#draw();
     turn.addSources(message.sources);
+    turn.addActions(message.actions);
     if (message.stopped) turn.addNote("Stopped early.");
     return turn;
   }
@@ -95,6 +98,8 @@ export class ReplyTurn {
     this.#stopClock();
     this.node.classList.remove("writing");
     this.answer = finalAnswer;
+    // The sentence above a draft arrives in one piece, without any words before it.
+    if (this.answer && !this.#body.isConnected) this.node.append(this.#body);
     this.#draw();
   }
 
@@ -107,6 +112,12 @@ export class ReplyTurn {
     const box = element("details", { className: "sources" }, element("summary", { textContent: `Check it in ${listPages(sources)}` }), ...quotes);
     if (this.#footer.isConnected) this.#footer.before(box);
     else this.node.append(box);
+  }
+
+  /** Show the drafts that wait for your approval. */
+  addActions(actions) {
+    this.hasActions = actions.length > 0;
+    for (const action of actions) this.node.append(new ActionCard(action).node);
   }
 
   addNote(text) {

@@ -1,9 +1,11 @@
 """Tests against the real model. Run them with: pytest -m live
 
 They check what a pretend Ollama cannot: that the real model answers directly,
-remembers the conversation, keeps its reasoning out of the reply and sticks to your documents.
+remembers the conversation, keeps its reasoning out of the reply, sticks to your documents and
+writes a usable email.
 """
 
+import httpx2
 import pytest
 from fastapi.testclient import TestClient
 
@@ -97,3 +99,23 @@ def test_answers_from_a_document_and_nothing_else(live_client):
     unknown = live_client.post("/api/chat", json=question).json()["reply"].lower()
     assert any(words in unknown for words in ("not", "n't", "no "))
     assert "banana" not in unknown
+
+
+def test_writes_an_email_and_sends_nothing(tmp_path):
+    def refuse(request: httpx2.Request) -> httpx2.Response:
+        raise AssertionError("Nobody pressed the button")
+
+    settings = Settings(
+        database=tmp_path / "jarvis.db",
+        email_webhook="https://flows.example.com/api/v1/webhooks/email",
+        webhook_secret="only-for-this-test-0123456789-abc",
+    )
+    app = create_app(settings, activepieces_transport=httpx2.MockTransport(refuse))
+    with TestClient(app, base_url=BASE_URL) as client:
+        request = {"message": "Send an email to asha@example.com that the red bicycle is ready"}
+        reply = client.post("/api/chat", json=request).json()
+        [draft] = reply["actions"]
+        assert draft["status"] == "waiting"
+        assert draft["fields"]["to"] == "asha@example.com"
+        assert draft["fields"]["subject"]
+        assert "bicycle" in draft["fields"]["text"].lower()

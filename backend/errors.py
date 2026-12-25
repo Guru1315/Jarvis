@@ -102,3 +102,38 @@ class InvalidDocument(JarvisError):
 class DocumentTooLarge(JarvisError):
     status_code = 413
     code = "document_too_large"
+
+
+class ActionNotFound(JarvisError):
+    status_code = 404
+    code = "action_not_found"
+
+
+class InvalidAction(JarvisError):
+    status_code = 422
+    code = "invalid_action"
+
+
+class DraftTooLong(JarvisError):
+    status_code = 422
+    code = "draft_too_long"
+
+
+class ActionNotReady(JarvisError):
+    status_code = 409
+    code = "action_not_ready"
+
+
+class ActionNotWaiting(JarvisError):
+    status_code = 409
+    code = "action_not_waiting"
+
+
+class ActionUnclear(JarvisError):
+    status_code = 409
+    code = "action_unclear"
+
+
+class ForeignPage(JarvisError):
+    status_code = 403
+    code = "foreign_page"

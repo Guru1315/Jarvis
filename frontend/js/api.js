@@ -81,6 +81,24 @@ export async function deleteDocument(id) {
   await request(`/api/documents/${id}`, { method: "DELETE" });
 }
 
+/** Which actions are set up, and what you approved. */
+export async function listActions() {
+  return (await request("/api/actions")).json();
+}
+
+/** Carry out a draft with exactly these fields. "again" repeats one that may have been sent. */
+export async function approveAction(id, fields, again = false) {
+  return (await request(`/api/actions/${id}/approve`, withJson("POST", { fields, again }))).json();
+}
+
+export async function editAction(id, fields) {
+  return (await request(`/api/actions/${id}`, withJson("PUT", { fields }))).json();
+}
+
+export async function discardAction(id) {
+  return (await request(`/api/actions/${id}/discard`, { method: "POST" })).json();
+}
+
 export async function getPreferences() {
   return (await request("/api/preferences")).json();
 }

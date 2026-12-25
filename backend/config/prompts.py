@@ -4,6 +4,7 @@ import re
 from collections.abc import Sequence
 from datetime import date
 
+from backend.models.action import ActionKind
 from backend.models.document import Document, Passage
 from backend.models.memory import Preferences
 
@@ -22,6 +23,21 @@ You have no internet access and cannot open files, messages or other conversatio
 If asked to, say so, and never claim that you did.
 The user can add PDF documents under "Documents" on this page. You then receive passages from them.
 Today's date is {today}."""
+
+_ACTIONS = """\
+JARVIS can prepare something for the user to approve, but only if the user asks in words like \
+these: {examples}. The page then shows a draft with a button. Only pressing that button carries it \
+out, and saying so in the chat does nothing. You cannot do any of this in a reply: never claim \
+that something was prepared, changed, sent, added or scheduled, and never write a button or a new \
+version of a draft. If the user wants something new, tell them to ask in those words. If they want \
+to change a draft, tell them to edit it on the page. You cannot read their emails, calendar or \
+sheets."""
+
+_ACTION_EXAMPLES: dict[ActionKind, str] = {
+    "email": '"Send an email to ..."',
+    "event": '"Add ... to my calendar"',
+    "row": '"Add ... to my sheet"',
+}
 
 _REPLY_LENGTHS = {
     "short": "Answer in one or two short sentences unless the user asks for more.",
@@ -86,6 +102,87 @@ Write notes on this part, for a summary of the document. Use 3 to 6 short bullet
 most important facts, rules, names, numbers and dates. Add nothing that is not in the text."""
 
 
+_EMAIL_REQUEST = """\
+Write an email for me. I will check it before it is sent.
+My request: {question}
+
+First write "Subject: " and a few words. Then leave a line empty and write the email itself, from \
+me to the person I mean. Keep it short and friendly. Say only what I told you: do not promise, \
+attach or invent anything. {ending}"""
+
+_CHANGE_EMAIL_REQUEST = """\
+This is my email. It has not been sent yet.
+
+Subject: {subject}
+
+{text}
+
+What I want to change: {question}
+
+Write the whole email again with this change, and keep the rest. First write "Subject: " and the \
+subject. Then leave a line empty and write the email itself. {ending}"""
+
+_ABOUT_TEXT = """\
+{question}
+
+This is the text I mean:
+{text}"""
+
+_SUBJECT_REQUEST = """\
+I want to send this text to someone by email:
+
+{text}
+
+Write a subject for the email in at most six words. Write only the subject."""
+
+_TITLE_REQUEST = """\
+I am adding an event to my calendar.
+My request: {question}
+
+Write a title for it in at most six words. Use my own words, without the date and the time. Write \
+only the title."""
+
+_ROW_REQUEST = """\
+I am adding a row to my sheet.
+My request: {question}
+
+What is the row about? Answer in at most six words. Use my own words, without the date and the \
+amount. Write only these words."""
+
+
+def _ending(name: str) -> str:
+    return f"End with my name, {name}." if name else "End with a greeting, but without a name."
+
+
+def subject_request(text: str) -> str:
+    return _SUBJECT_REQUEST.format(text=text)
+
+
+def email_request(question: str, name: str, text: str = "") -> str:
+    """The text is something from the conversation that the email is about."""
+    if text:
+        question = _ABOUT_TEXT.format(question=question, text=text)
+    return _EMAIL_REQUEST.format(question=question, ending=_ending(name))
+
+
+def change_email_request(question: str, subject: str, text: str, name: str) -> str:
+    return _CHANGE_EMAIL_REQUEST.format(
+        question=question, subject=subject, text=text, ending=_ending(name)
+    )
+
+
+def title_request(question: str, old: str = "") -> str:
+    return _TITLE_REQUEST.format(question=_with_old(question, old))
+
+
+def row_request(question: str, old: str = "") -> str:
+    return _ROW_REQUEST.format(question=_with_old(question, old))
+
+
+def _with_old(question: str, old: str) -> str:
+    return f'{question}\nUntil now it says "{old}".' if old else question
+
+
 def with_passages(question: str, passages: Sequence[Passage]) -> str:
     """Put the passages in front of the question, under the name of their document.
 
@@ -96,7 +193,9 @@ def with_passages(question: str, passages: Sequence[Passage]) -> str:
     lines = []
     last_place = ""
     for passage in passages:
-        place = f"[{passage.document}, page {passage.page}]" if wants_page else f"[{passage.document}]"
+        place = (
+            f"[{passage.document}, page {passage.page}]" if wants_page else f"[{passage.document}]"
+        )
         if place != last_place:
             lines.append(place)
         last_place = place
@@ -123,7 +222,11 @@ def part_request(name: str, text: str) -> str:
 
 
 def system_prompt(
-    today: date, preferences: Preferences, facts: Sequence[str] = (), notes: str = ""
+    today: date,
+    preferences: Preferences,
+    facts: Sequence[str] = (),
+    notes: str = "",
+    actions: Sequence[ActionKind] = (),
 ) -> str:
     """Put the instructions together.
 
@@ -137,6 +240,9 @@ def system_prompt(
             today=f"{today:%A}, {today.day} {today:%B %Y}",
         )
     ]
+    if actions:
+        examples = ", ".join(_ACTION_EXAMPLES[kind] for kind in actions)
+        parts.append(_ACTIONS.format(examples=examples))
     if preferences.name:
         parts.append(f"The user wants to be called {preferences.name}.")
     if facts:

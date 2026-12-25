@@ -12,20 +12,24 @@ from fastapi import FastAPI
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from backend import __version__
-from backend.api import chat, conversations, documents, health, memory, speech
+from backend.api import actions, chat, conversations, documents, health, memory, speech
 from backend.api.error_handlers import add_error_handlers
 from backend.api.security_headers import SecurityHeadersMiddleware
 from backend.config.settings import PROJECT_ROOT, Settings
+from backend.database.action_store import ActionStore
 from backend.database.conversation_store import ConversationStore
 from backend.database.database import Database
 from backend.database.document_store import DocumentStore
 from backend.database.memory_store import MemoryStore
+from backend.services.actions import ActionService
+from backend.services.activepieces import Activepieces
 from backend.services.background import BackgroundWork
 from backend.services.chat_service import ChatService
 from backend.services.context import ContextBuilder
 from backend.services.document_indexer import DocumentIndexer
 from backend.services.document_search import DocumentSearch
 from backend.services.documents import DocumentService
+from backend.services.drafter import Drafter
 from backend.services.memory import MemoryService
 from backend.services.note_keeper import NoteKeeper
 from backend.services.ollama_client import OllamaClient
@@ -43,8 +47,9 @@ def create_app(
     settings: Settings | None = None,
     ollama_transport: httpx2.AsyncBaseTransport | None = None,
     load_speech_model: Callable[[Path, int], Listen] = load_model,
+    activepieces_transport: httpx2.AsyncBaseTransport | None = None,
 ) -> FastAPI:
-    """Create the app. Tests pass their own settings, a pretend Ollama and a pretend ear."""
+    """Create the app. Tests pass their own settings and pretend versions of everything outside."""
     settings = settings or Settings()
     logging.basicConfig(format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     logging.getLogger("backend").setLevel(settings.log_level)
@@ -58,6 +63,9 @@ def create_app(
         memories = MemoryService(settings, MemoryStore(database))
         context = ContextBuilder(settings, memories)
         writer = Writer(settings, ollama)
+        activepieces = Activepieces(
+            settings.webhook_secret.get_secret_value(), activepieces_transport
+        )
         document_store = DocumentStore(database, settings.search_model)
         background = BackgroundWork(
             NoteKeeper(settings, store, context, writer),
@@ -71,6 +79,7 @@ def create_app(
         app.state.memory = memories
         app.state.background = background
         app.state.documents = document_service
+        app.state.actions = ActionService(settings, ActionStore(database), activepieces)
         app.state.chat_service = ChatService(
             settings,
             store,
@@ -80,6 +89,7 @@ def create_app(
             document_service,
             DocumentSearch(settings, document_store, ollama),
             Overview(settings, document_store, writer),
+            Drafter(settings, context, memories, writer),
             background,
         )
         app.state.speech = SpeechRecognizer(
@@ -98,6 +108,7 @@ def create_app(
             await background.close()
             document_service.close()
             await ollama.close()
+            await activepieces.close()
             database.close()
 
     app = FastAPI(
@@ -114,6 +125,7 @@ def create_app(
     app.include_router(conversations.router)
     app.include_router(memory.router)
     app.include_router(documents.router)
+    app.include_router(actions.router)
     app.include_router(speech.router)
     app.frontend("/", directory=PROJECT_ROOT / "frontend", fallback=None)
     return app

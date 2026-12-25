@@ -1,5 +1,6 @@
 // Connects the page to the server: sending messages, history, status and voice.
 
+import { ActionsPanel, showAsDiscarded } from "./actions.js";
 import * as api from "./api.js";
 import { Dictation } from "./dictation.js";
 import { DocumentsPanel } from "./documents.js";
@@ -309,6 +310,9 @@ async function send(text) {
         readSome = true;
         reply.wait(data.text);
         setState("reading", "Reading the whole document once. You can stop and go on later.");
+      } else if (name === "drafting") {
+        reply.wait(data.text);
+        setState("writing", "Nothing happens until you approve it.");
       } else if (name === "thinking") {
         if (document.body.dataset.state !== "thinking") setState("thinking", "Working it out before answering.");
         pulse();
@@ -335,9 +339,11 @@ async function send(text) {
   }
 }
 
-function showFinished(reply, { reply: answer, truncated, stats, sources }) {
+function showFinished(reply, { reply: answer, truncated, stats, sources, actions, replaced_action: replaced }) {
   reply.finish(answer);
   reply.addSources(sources);
+  reply.addActions(actions);
+  if (replaced) showAsDiscarded(replaced);
   $("stat-first").textContent = `${stats.first_token_seconds.toFixed(1)} s`;
   $("stat-reply").textContent = `${stats.seconds.toFixed(1)} s`;
   if (truncated) {
@@ -400,7 +406,7 @@ function showSavedMemory(reply, memory) {
 }
 
 function replyButtons(reply) {
-  reply.addButton("Copy", () => {}).dataset.copy = reply.answer;
+  if (!reply.hasActions) reply.addButton("Copy", () => {}).dataset.copy = reply.answer;
   const read = reply.addButton("Read aloud", () => {
     if (speaker.speaking && speaker.source === reply.node) {
       speaker.stop();
@@ -494,6 +500,16 @@ $("memory-open").addEventListener("click", () => {
   memory.open();
 });
 
+const actions = new ActionsPanel((anyReady) => {
+  $("promise").textContent = anyReady
+    ? "Everything you type or say stays on this computer. Only what you approve is sent."
+    : "Everything you type or say stays on this computer.";
+});
+$("actions-open").addEventListener("click", () => {
+  closePanels();
+  actions.open();
+});
+
 page.log.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-copy]");
   if (!button) return;
@@ -529,6 +545,7 @@ function showGreeting(name = "") {
 
 showGreeting();
 memory.loadPreferences().catch(() => {}); // The status check reports a server that is off.
+actions.refresh();
 showVoiceControls();
 showSendButton();
 page.message.focus();

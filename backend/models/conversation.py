@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Literal
 
+from backend.models.action import Action
 from backend.models.document import Passage
 
 TITLE_LENGTH = 60
@@ -22,6 +23,13 @@ class Message:
     stopped: bool = False
     # The passages from documents that say the same as this reply.
     sources: tuple[Passage, ...] = ()
+    # What JARVIS prepared for you to approve.
+    actions: tuple[Action, ...] = ()
+
+    @property
+    def for_model(self) -> str:
+        """What the model reads. Without the drafts, it would claim to have sent them."""
+        return "\n\n".join([self.content, *(action.for_model() for action in self.actions)])
 
 
 @dataclass(frozen=True)

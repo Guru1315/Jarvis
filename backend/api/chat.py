@@ -38,7 +38,9 @@ async def chat_stream(request: ChatRequest, service: ChatServiceDep) -> Streamin
     """Send a message and receive the reply as it is written (Server-Sent Events).
 
     Events arrive in this order: `start`, `memory` if a fact was saved, `progress` while JARVIS
-    reads a long document for a summary, any `thinking`, `token` many times, `done`.
+    reads a long document for a summary, any `thinking`, `token` many times, `done`. If you asked
+    for an action, such as an email, there is `drafting` instead of `token`, and `done` has the
+    drafts under `actions`.
     If something fails part-way, the last event is `error` instead of `done`.
     """
     turn = await service.prepare(request)

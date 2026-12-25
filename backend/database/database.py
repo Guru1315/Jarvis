@@ -100,6 +100,21 @@ MIGRATIONS = (
     ) STRICT, WITHOUT ROWID;
     CREATE INDEX sources_by_passage ON sources (passage_id);
     """,
+    """
+    -- What JARVIS prepared for you to approve, and what became of it.
+    CREATE TABLE actions (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        message_id INTEGER NOT NULL REFERENCES messages (id) ON DELETE CASCADE,
+        kind       TEXT NOT NULL,
+        status     TEXT NOT NULL DEFAULT 'waiting' CHECK (
+            status IN ('waiting', 'sending', 'done', 'failed', 'unknown', 'discarded')
+        ),
+        fields     TEXT NOT NULL,
+        changed_at TEXT NOT NULL,
+        problem    TEXT NOT NULL DEFAULT ''
+    ) STRICT;
+    CREATE INDEX actions_by_message ON actions (message_id);
+    """,
 )
 
 

@@ -1,10 +1,15 @@
 """Saves conversations and finds them again."""
 
+import json
+from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from backend.database.action_store import COLUMNS, to_action
 from backend.database.database import Database
 from backend.errors import ConversationNotFound
+from backend.models.action import Action, Draft
 from backend.models.conversation import Conversation, ConversationSummary, Message
 from backend.models.document import Passage
 
@@ -43,6 +48,7 @@ class ConversationStore:
             (conversation_id,),
         )
         sources = self._sources(conversation_id)
+        actions = self._actions(conversation_id)
         documents = self._database.read(
             "SELECT document_id FROM conversation_documents WHERE conversation_id = ?",
             (conversation_id,),
@@ -53,8 +59,12 @@ class ConversationStore:
             updated_at=datetime.fromisoformat(updated_at),
             messages=[
                 Message(
-                    role, content, datetime.fromisoformat(sent_at), bool(stopped),
+                    role,
+                    content,
+                    datetime.fromisoformat(sent_at),
+                    bool(stopped),
                     tuple(sources.get(id, ())),
+                    tuple(actions.get(id, ())),
                 )  # fmt: skip
                 for id, role, content, sent_at, stopped in rows
             ],
@@ -90,8 +100,13 @@ class ConversationStore:
         answer: str,
         stopped: bool = False,
         sources: tuple[Passage, ...] = (),
-    ) -> None:
-        """Save a question together with its answer, so a question is never left alone."""
+        drafts: Sequence[Draft] = (),
+        replaces: Action | None = None,
+    ) -> tuple[Action, ...]:
+        """Save a question together with its answer, so a question is never left alone.
+
+        Returns what is now waiting for approval. A changed draft replaces the one before it.
+        """
         reply = Message("assistant", answer, stopped=stopped, sources=sources)
         new = [Message("user", question), reply]
         conversation.messages += new
@@ -108,7 +123,7 @@ class ConversationStore:
                 ),
             )
             if changed.rowcount == 0:
-                return  # Deleted while JARVIS was answering. Do not bring it back.
+                return ()  # Deleted while JARVIS was answering. Do not bring it back.
             for message in new:
                 reply_id = connection.execute(
                     "INSERT INTO messages (conversation_id, role, content, created_at, stopped) "
@@ -123,7 +138,8 @@ class ConversationStore:
                 ).lastrowid
             # A document can be deleted while JARVIS answers. Then there is nothing to point to.
             connection.executemany(
-                "INSERT INTO sources (message_id, passage_id) SELECT ?, id FROM passages WHERE id = ?",
+                "INSERT INTO sources (message_id, passage_id) "
+                "SELECT ?, id FROM passages WHERE id = ?",
                 [(reply_id, passage.id) for passage in sources],
             )
             connection.execute(
@@ -134,6 +150,26 @@ class ConversationStore:
                 "SELECT ?, id FROM documents WHERE id = ?",
                 [(conversation.id, document_id) for document_id in conversation.document_ids],
             )
+            if replaces:
+                connection.execute(
+                    "UPDATE actions SET status = 'discarded' WHERE id = ? AND status = 'waiting'",
+                    (replaces.id,),
+                )
+            changed_at = _to_text(conversation.updated_at)
+            for draft in drafts:
+                connection.execute(
+                    "INSERT INTO actions (message_id, kind, fields, changed_at) "
+                    "VALUES (?, ?, ?, ?)",
+                    (
+                        reply_id,
+                        draft.kind,
+                        json.dumps(draft.fields, ensure_ascii=False),
+                        changed_at,
+                    ),
+                )
+        actions = tuple(self._actions(conversation.id).get(reply_id, ())) if drafts else ()
+        conversation.messages[-1] = replace(reply, actions=actions)
+        return actions
 
     def save_notes(self, conversation_id: str, notes: str, context_start: int) -> None:
         """Replace the messages before context_start by notes, in what the model sees."""
@@ -164,6 +200,19 @@ class ConversationStore:
         for message_id, *passage in rows:
             sources.setdefault(message_id, []).append(Passage(*passage))
         return sources
+
+    def _actions(self, conversation_id: str) -> dict[int, list[Action]]:
+        """What was prepared with each reply, by the number of the message."""
+        rows = self._database.read(
+            f"SELECT message_id, {COLUMNS} FROM actions "
+            "JOIN messages ON messages.id = message_id "
+            "WHERE conversation_id = ? ORDER BY actions.id",
+            (conversation_id,),
+        )
+        actions: dict[int, list[Action]] = {}
+        for message_id, *action in rows:
+            actions.setdefault(message_id, []).append(to_action(tuple(action)))
+        return actions
 
     def _remove_unused(self) -> None:
         """Clear out conversations whose first message was never answered."""

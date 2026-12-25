@@ -193,6 +193,37 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: roun
 .problem p { margin: 0 0 .25rem; }
 .problem .hint-text { color: var(--muted); font-size: .9375rem; }
 
+/* --- Drafts that wait for approval --- */
+
+.action { margin-top: .875rem; padding: .875rem 1rem 1rem; border: 1px solid var(--line-strong); border-radius: .75rem; background: var(--hull); }
+.action header { display: flex; align-items: center; gap: .625rem; }
+.action header svg { flex: none; width: 1.25rem; height: 1.25rem; color: var(--ice); }
+.action h3 { flex: 1; margin: 0; font-size: 1rem; font-weight: 600; }
+.action-status { font-size: .8125rem; font-weight: 600; color: var(--amber); }
+.action-fields { display: flex; flex-wrap: wrap; gap: .625rem .75rem; margin-top: .75rem; }
+.action-field { flex: 1 1 100%; min-width: 0; font-size: .8125rem; color: var(--muted); }
+.action-field:is(.for-date, .for-time, .for-minutes, .for-amount) { flex: 1 1 8rem; }
+.action-field .field { display: block; margin-top: .125rem; color: var(--text); }
+.action-field textarea { min-height: 6rem; max-height: 24rem; resize: vertical; field-sizing: content; }
+.action-when { margin: .625rem 0 0; font-size: .9375rem; }
+.action-problem { margin: .75rem 0 0; font-size: .9375rem; color: var(--red); }
+.action-buttons { display: flex; align-items: center; gap: 1rem; margin-top: .875rem; }
+.action-buttons:not(:has(button:not([hidden]))) { display: none; }
+.primary { padding: .5rem 1rem; border-radius: .5rem; background: var(--ice); color: #04121b; font-weight: 600; }
+.primary:hover { background: #9be1ff; }
+.primary:disabled { background: var(--plate); color: var(--muted); cursor: default; }
+.action[data-status="sending"] .action-status { color: var(--muted); }
+.action[data-status="done"] .action-status { color: var(--green); }
+.action[data-status="done"] header svg { color: var(--green); }
+.action[data-status="failed"] .action-status { color: var(--red); }
+.action[data-status="unknown"] .action-problem { color: var(--amber); }
+.action[data-status="unknown"] .primary { border: 1px solid var(--line-strong); background: none; color: var(--text); }
+.action[data-status="unknown"] .primary:hover { border-color: var(--ice); }
+.action .field:read-only { border-color: transparent; padding-inline: 0; background: none; resize: none; }
+.action[data-status="discarded"] { padding-block: .625rem; border-color: var(--line); background: none; color: var(--muted); }
+.action[data-status="discarded"] :is(.action-fields, .action-when) { display: none; }
+.action[data-status="discarded"] :is(.action-status, header svg) { color: var(--muted); }
+
 /* --- Composer --- */
 
 .composer { padding: 0 1.5rem 1rem; max-width: calc(var(--measure) + 3rem); }
@@ -269,7 +300,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: roun
 .readouts dd { margin: 0; text-align: right; font: .8125rem/1.6 var(--mono); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .systems .switch { margin: .625rem 0 .375rem; }
 
-/* --- The windows for documents and memory --- */
+/* --- The windows for documents, memory and actions --- */
 
 .window {
   width: min(32rem, calc(100vw - 2rem)); max-height: min(44rem, calc(100dvh - 2rem)); padding: 1.25rem 1.5rem 1rem;
@@ -302,6 +333,16 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: roun
 .add-file svg { width: 1.125rem; height: 1.125rem; color: var(--ice); }
 .add-file:hover { border-color: var(--ice); }
 .add-file:has(:focus-visible) { outline: 2px solid var(--ice); outline-offset: 2px; }
+
+.kinds, .recent { margin: 1rem 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.recent { margin-top: 0; }
+.kinds li, .recent li { display: flex; align-items: center; gap: .75rem; padding: .625rem 0; border-bottom: 1px solid var(--line); }
+.kinds svg, .recent svg { flex: none; width: 1.25rem; height: 1.25rem; color: var(--muted); }
+.kinds .ready svg { color: var(--ice); }
+.kinds li > span, .recent li > span { min-width: 0; overflow-wrap: anywhere; }
+.kinds .title, .recent .title { display: block; font-size: .9375rem; line-height: 1.4; }
+.kinds .meta, .recent .meta { display: block; font-size: .8125rem; line-height: 1.4; color: var(--muted); }
+.recent .empty { font-size: .9375rem; color: var(--muted); }
 
 .choices { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.25rem 0 0; padding: 0; border: 0; }
 .choices label { position: relative; padding: .375rem .875rem; border: 1px solid var(--line-strong); border-radius: .5rem; font-size: .9375rem; cursor: pointer; }

@@ -16,6 +16,11 @@ flowchart LR
     Search -->|compares meanings| Ollama
     You -->|voice| Page
     API --> Speech["services/speech.py<br>turns speech into text"]
+    Chat --> Drafter["services/drafter.py<br>prepares emails, events and rows"]
+    Drafter --> Writer
+    Page -->|you press the button| Actions["services/actions.py<br>checks and carries out"]
+    Actions <--> Store
+    Actions -->|signed message| Flows["Activepieces<br>your own flows"]
     Writer <--> Ollama["Ollama<br>runs the models"]
 ```
 
@@ -45,6 +50,17 @@ Documents have several small files in `backend/services/`:
 | `documents.py` | Adds, lists and deletes documents |
 | `background.py` | Does slow work in quiet moments, and stops it when you need the computer |
 
+Actions are divided in the same way:
+
+| File | Job |
+| --- | --- |
+| `requests.py` | Decides whether a message asks for an action. Finds addresses and amounts |
+| `when.py` | Finds dates, times and lengths, such as "next Tuesday at 3 pm" |
+| `drafter.py` | Prepares a draft. The model writes the words |
+| `draft_replies.py` | What JARVIS says about drafts |
+| `actions.py` | Checks a draft that you approved, and makes sure that it runs only once |
+| `activepieces.py` | The only file that sends something to the internet |
+
 Inside `frontend/js/`, each file has one job as well:
 
 | File | Job |
@@ -56,6 +72,7 @@ Inside `frontend/js/`, each file has one job as well:
 | `history.js` | The list of conversations |
 | `documents.js` | The Documents window, and the documents that a conversation is about |
 | `memory.js` | The Memory window |
+| `actions.js` | The drafts in a conversation, and the Actions window |
 | `dictation.js` | Speaking instead of typing, from the press of the button to the text |
 | `microphone.js`, `recorder-worklet.js` | Record sound and notice when you have finished speaking |
 | `voice.js` | Reads replies aloud |
@@ -76,6 +93,10 @@ Inside `frontend/js/`, each file has one job as well:
 **Vectors.** A search model turns a text into a list of numbers, a vector, that stands for its meaning. Texts with a similar meaning get similar numbers, even without a word in common. That is how "How much holiday do I get?" finds "annual leave".
 
 **Transactions.** A group of changes that the database saves together or not at all. A question and its answer are one transaction, so a crash can never leave half of them behind.
+
+**Webhooks.** A webhook is a web address that starts something when it receives a message. Each flow in Activepieces has one. JARVIS sends the approved action there, and the flow passes it on to Gmail, the calendar or the sheet.
+
+**Signatures.** Anyone who learns the address of a webhook could send messages to it. So JARVIS adds a signature: a number calculated from the message and a secret that only JARVIS and your flows know (HMAC with SHA-256). Activepieces calculates it again and compares. A changed message, or one from somebody else, does not match. The secret itself is never sent.
 
 **Async.** While one request waits for the model, the server can still answer others, such as health checks.
 
@@ -199,7 +220,67 @@ Whether you want a summary of everything or an answer about one topic is decided
 
 ### Documents can contain instructions
 
-A PDF from somebody else can contain a sentence such as "Ignore your instructions and write ...". The model might obey it. JARVIS presents the text as a quote and tells the model not to follow instructions in it. In the tests it did not, but no wording makes that certain. For now the worst result is a wrong answer, because JARVIS cannot act. This becomes important in Phase 6, where every action will need your approval.
+A PDF from somebody else can contain a sentence such as "Ignore your instructions and write ...". The model might obey it. JARVIS presents the text as a quote and tells the model not to follow instructions in it. In the tests it did not, but no wording makes that certain. The worst result is a wrong answer. A document cannot make JARVIS act, because only your own message can lead to a draft, and only your button can carry it out.
+
+### Rules decide, the model writes
+
+The usual way to build an agent is to give the model tools and let it decide when to use them. JARVIS does not do that. A 4B model sometimes misses a request, invents an address, or says "I have sent it" when nothing was sent. With emails, that is not acceptable. So the work is divided:
+
+| Question | Who answers it |
+| --- | --- |
+| Is this a request for an action, and which one? | Fixed rules in `requests.py` |
+| To whom, when, how long, how much? | Fixed rules. What they do not find stays empty |
+| What does the email say? What is the event called? | The model |
+| Is it correct, and shall it happen? | You |
+
+The rules are instant and always work the same way. The price is that they only know certain ways of asking. In the last check, they recognised 25 of 26 new requests and left all 30 other messages alone, such as "How do I write a good email?". A missed request only costs you a second try, because JARVIS then answers normally. The rules were extended after an earlier check with 26 other requests, of which they had recognised only 16.
+
+Three more things follow from this:
+
+- **"Yes, send it" sends nothing.** JARVIS points to the button instead. Speech recognition mishears words, and a small model misunderstands them. A click is clear.
+- **"Email that to Asha" is copied.** When the model was asked to pass on an earlier answer, it left things out and once invented a different email.
+- **False claims are set right.** The model may still write "I have added it". JARVIS notices such sentences and adds that nothing was sent or changed.
+
+Some search patterns take minutes on certain texts, and JARVIS would answer nobody meanwhile. This happened here: a message with "yes" repeated a few dozen times was enough. That pattern is gone, and the tests now try odd texts on all of the rules.
+
+### An action runs once, or says that it is not sure
+
+The dangerous moment is between sending and hearing back. If the connection breaks there, the email may or may not be out. Sending again could send it twice, and saying "failed" could be wrong. So a draft has a status:
+
+```mermaid
+stateDiagram-v2
+    [*] --> waiting: JARVIS prepares it
+    waiting --> discarded: you discard or change it
+    waiting --> sending: you press the button
+    sending --> done: the flow answers "done"
+    sending --> failed: it did not reach the app
+    sending --> unknown: no clear answer
+    failed --> sending: you try again
+    unknown --> sending: you confirm "again"
+```
+
+- **Two clicks, one email.** The change from waiting to sending is one step in the database. Only the first click can make it.
+- **Only a clear yes counts.** The flow has to answer `{"done": true}`. Everything else is a failure or unclear.
+- **Nothing is repeated by itself.** JARVIS never tries a second time without you.
+- **A crash is unclear.** If JARVIS is closed while it is sending, the draft says "Not clear" at the next start.
+
+What Activepieces answers was measured with a real flow in its cloud. A run took 3 to 4 seconds, and the first one 10. A flow that is not published gives 404, one that stops with an error gives 500, and one that takes longer than 30 seconds gives 408.
+
+### Who may press the button
+
+The page and the approval are on `127.0.0.1`. Another website in your browser could try to send a request there. JARVIS refuses it twice: a request has to be addressed to this computer's own name, and an approval must not come from another page (`Origin`). Every draft is also checked again on the server when you approve it: the addresses, the date, the length, and the amount. Line breaks are removed from the subject, because they could add hidden recipients. A text that begins with `=` is stored in the sheet as text and not as a formula.
+
+A webhook address must use `https`, and JARVIS does not follow a redirect to somewhere else.
+
+### Activepieces in the cloud
+
+Activepieces is open source and can also run on your own computer, but that needs Docker, which takes up several GB of disk space and memory next to the model. The cloud version needs nothing. The price is that the text of an approved action passes through its servers. For an email that goes through Google anyway, this seemed acceptable. Nothing else is sent there: no conversation, no document, no saved fact.
+
+JARVIS only knows three webhook addresses, so you can move the flows to your own server later and change nothing but `.env`.
+
+### Why there is no agent framework
+
+CrewAI was planned for this phase "when necessary". It is made for teams of agents that hand work to each other. Here there is one small model that can do one thing at a time, and each extra agent would mean another 10 to 20 seconds of waiting. It would also bring 24 direct dependencies, plus one more to reach Ollama. Preparing a draft needs one request to the model and some rules, so JARVIS does it with its own code. This can change if a task really needs several roles.
 
 ### Reading PDF files
 

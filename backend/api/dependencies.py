@@ -6,6 +6,7 @@ from fastapi import Depends, Request
 
 from backend.config.settings import Settings
 from backend.database.conversation_store import ConversationStore
+from backend.services.actions import ActionService
 from backend.services.background import BackgroundWork
 from backend.services.chat_service import ChatService
 from backend.services.documents import DocumentService
@@ -42,6 +43,10 @@ def _documents(request: Request) -> DocumentService:
     return request.app.state.documents
 
 
+def _actions(request: Request) -> ActionService:
+    return request.app.state.actions
+
+
 def _speech(request: Request) -> SpeechRecognizer:
     return request.app.state.speech
 
@@ -53,4 +58,5 @@ MemoryDep = Annotated[MemoryService, Depends(_memory)]
 ChatServiceDep = Annotated[ChatService, Depends(_chat_service)]
 BackgroundDep = Annotated[BackgroundWork, Depends(_background)]
 DocumentsDep = Annotated[DocumentService, Depends(_documents)]
+ActionsDep = Annotated[ActionService, Depends(_actions)]
 SpeechDep = Annotated[SpeechRecognizer, Depends(_speech)]

@@ -2,9 +2,12 @@
 
 from pathlib import Path
 from typing import Literal, Self
+from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from backend.models.action import ActionKind
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
@@ -13,6 +16,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONTEXT_MARGIN_TOKENS = 200
 # The instructions, what JARVIS remembers and a short question must always fit.
 MIN_PROMPT_TOKENS = 768
+MIN_SECRET_CHARS = 32
 
 
 class Settings(BaseSettings):
@@ -21,6 +25,7 @@ class Settings(BaseSettings):
         env_file=PROJECT_ROOT / ".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,  # An error must never print the secret.
     )
 
     host: str = "127.0.0.1"
@@ -56,6 +61,23 @@ class Settings(BaseSettings):
     search_prefix: str = "Represent this sentence for searching relevant passages: "
     max_document_mb: int = Field(default=50, ge=1)
     max_document_pages: int = Field(default=500, ge=1)
+
+    # What JARVIS can do outside this computer: the addresses of your flows in Activepieces, and
+    # the secret that JARVIS signs every message with. Empty means that it is not set up.
+    email_webhook: str = ""
+    calendar_webhook: str = ""
+    sheet_webhook: str = ""
+    webhook_secret: SecretStr = SecretStr("")
+
+    @property
+    def webhooks(self) -> dict[ActionKind, str]:
+        """The actions that are set up."""
+        addresses: dict[ActionKind, str] = {
+            "email": self.email_webhook,
+            "event": self.calendar_webhook,
+            "row": self.sheet_webhook,
+        }
+        return {kind: address for kind, address in addresses.items() if address}
 
     def prompt_tokens(self, think: bool) -> int:
         """Tokens left for instructions, history and the new message."""
@@ -93,6 +115,30 @@ class Settings(BaseSettings):
     @classmethod
     def _start_at_the_project(cls, path: Path) -> Path:
         return PROJECT_ROOT / path  # An absolute path stays as it is.
+
+    @field_validator("email_webhook", "calendar_webhook", "sheet_webhook")
+    @classmethod
+    def _check_webhook(cls, address: str) -> str:
+        address = address.strip().rstrip("/").removesuffix("/sync")
+        if not address:
+            return ""
+        parts = urlsplit(address)
+        local = parts.hostname in ("127.0.0.1", "localhost", "::1")
+        if parts.scheme != "https" and not (local and parts.scheme == "http"):
+            raise ValueError("must start with https://, so that nobody can read it on the way")
+        if not parts.hostname or parts.username or parts.query or address.endswith("/test"):
+            raise ValueError('must be the "Live URL" of the flow, without anything added to it')
+        return address
+
+    @model_validator(mode="after")
+    def _webhooks_need_a_secret(self) -> Self:
+        length = len(self.webhook_secret.get_secret_value())
+        if self.webhooks and length < MIN_SECRET_CHARS:
+            raise ValueError(
+                f"JARVIS_WEBHOOK_SECRET must have at least {MIN_SECRET_CHARS} characters. "
+                'See "Let JARVIS act for you" in the README.'
+            )
+        return self
 
     @model_validator(mode="after")
     def _prompt_must_fit(self) -> Self:
