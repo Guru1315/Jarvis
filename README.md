@@ -387,7 +387,7 @@ The dashboard shows what went wrong, what to do about it and a **Try again** but
 
 If your phone cannot reach JARVIS, check these:
 
-- The computer is on and awake, and JARVIS is running there. Windows sends laptops to sleep after a while: see **Settings > System > Power & battery**.
+- The computer is on and awake, and JARVIS is running there. Windows sends laptops to sleep after a while: see **Settings > System > Power & battery**. To keep it awake while it is plugged in, run `powercfg /change standby-timeout-ac 0`, and leave the lid open.
 - Tailscale is connected on both devices, with the same account.
 - `tailscale serve status` on the computer shows `http://127.0.0.1:8000`.
 - The name in `JARVIS_REMOTE_NAME` is the one in the address bar of your phone.
@@ -445,7 +445,7 @@ After every push, GitHub runs these tests on Windows, Linux and macOS, builds an
 
 - The database is not encrypted. Anyone who can open files in your Windows account can read it, with or without the password of JARVIS. If the laptop itself could be stolen, turn on [device encryption](https://support.microsoft.com/en-us/windows/device-encryption-in-windows-cf7e2b6f-3e70-4882-9532-18633605b7df) in Windows.
 - JARVIS is made for one person. Everybody who knows the password sees everything.
-- On a phone, JARVIS was tested with the browser of a computer that behaved like a phone, and with a stand-in for Tailscale.
+- Access through Tailscale was tested with one Android phone and Chrome. An iPhone and speaking on a phone were not tested yet.
 - A 4B model makes mistakes. Check anything important.
 - It cannot browse the web or open files other than the PDFs you add.
 - It can send emails and add events and rows. It cannot read your mailbox, calendar or sheet, attach files, repeat an event, add an all-day event, or do something later by itself.
