@@ -516,3 +516,5 @@ The speech model is [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakee
 [MIT](LICENSE): you may use, change and share JARVIS, also in your own projects, as long as you keep the licence text. The models have their own licences, see above.
 
 [docs/architecture.md](docs/architecture.md) explains how the code is organised and why.
+
+## This project is still in progress
